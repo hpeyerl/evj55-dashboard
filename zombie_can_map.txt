@@ -17,6 +17,9 @@
 #  Dashboard decodes little-endian; signed params (speed, dir,
 #  power, idc, potnom) are sign-extended on the dashboard side.
 #  Match: include/can_signals.h  CAN_ID_VCU1/VCU2/CAN_ID_CRUISE
+#  Other consumers: chassis_ecu reads 0x510 speed + dir (pawl);
+#  evj55/firmware/chassis_ecu/SPEC.md.  This file is the one
+#  list of Zombie CAN maps for the truck.
 # ============================================================
 
 # -- remove the old placements (were on 0x1FE/0x1FF = dec 510/511) --
