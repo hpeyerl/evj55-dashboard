@@ -44,24 +44,11 @@ struct mod_card {
 };
 
 /*
- * Where each module sits in the truck, so the front and rear thermal groups
- * are visually separable. Keyed by PolyBMS (bus, addr); an i3 "CSCn" is
- * addr n + 1. Modules not listed get a neutral name color and no tag.
+ * Each end of the truck has its own CSC bus, so the PolyBMS bus number gives
+ * the thermal group: CAN0 = front (3 modules), CAN1 = rear (7 modules).
  */
-static const struct {
-	uint8_t bus;
-	uint8_t addr;
-	bool front;
-} mod_place[] = {
-	{ 0, 1, true },
-	{ 0, 2, false },
-	{ 0, 3, false },
-	{ 0, 4, true },
-	{ 0, 5, true },
-	{ 0, 6, false },
-	{ 0, 7, false },
-	{ 0, 8, false },
-};
+#define BUS_FRONT	0
+#define BUS_REAR	1
 
 static lv_obj_t *s_scr;
 static lv_obj_t *s_grid;
@@ -96,29 +83,31 @@ bms_heat(float f, float scale)
 	    (uint8_t)(b * scale)));
 }
 
-/* "FWD", "REAR", or "" when the module's position is not mapped. */
+/* Tag for the module's end of the truck, "" for any other bus. */
 static const char *
 place_tag(const BmsModule *bm)
 {
-	size_t i;
-
-	for (i = 0; i < sizeof(mod_place) / sizeof(mod_place[0]); i++) {
-		if (mod_place[i].bus == bm->bus &&
-		    mod_place[i].addr == bm->addr)
-			return (mod_place[i].front ? "FWD" : "REAR");
+	switch (bm->bus) {
+	case BUS_FRONT:
+		return ("FWD");
+	case BUS_REAR:
+		return ("REAR");
+	default:
+		return ("");
 	}
-	return ("");
 }
 
 static lv_color_t
-place_color(const BmsModule *bm, lv_color_t unmapped)
+place_color(const BmsModule *bm, lv_color_t other)
 {
-	const char *tag;
-
-	tag = place_tag(bm);
-	if (tag[0] == '\0')
-		return (unmapped);
-	return (tag[0] == 'F' ? CLR_CYAN : CLR_AMBER);
+	switch (bm->bus) {
+	case BUS_FRONT:
+		return (CLR_CYAN);
+	case BUS_REAR:
+		return (CLR_AMBER);
+	default:
+		return (other);
+	}
 }
 
 static lv_obj_t *
