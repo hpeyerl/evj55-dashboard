@@ -5,8 +5,8 @@ The tree is rooted at what becomes `/`, so it transfers with a single rsync/tar:
 
 ```sh
 # from repo root, onto the target root:
-rsync -a --rsync-path="sudo rsync" linux/cm3/target/ ev-dashboard.local:/
-# or:  tar -C linux/cm3/target -cf - . | ssh ev-dashboard.local 'sudo tar -C / -xf -'
+rsync -a --rsync-path="sudo rsync" cm3/target/ ev-dashboard.local:/
+# or:  tar -C cm3/target -cf - . | ssh ev-dashboard.local 'sudo tar -C / -xf -'
 ```
 
 ## What's here
@@ -19,6 +19,8 @@ rsync -a --rsync-path="sudo rsync" linux/cm3/target/ ev-dashboard.local:/
 | `etc/systemd/system/can-up@.service` | bring up canN @500k (enable can-up@can0, @can1) |
 | `etc/systemd/system/force-ssh.service` | keep SSH on (Radxa rsetup disables it) |
 | `etc/NetworkManager/conf.d/99-unmanage-can.conf` | NM ignores can* |
+| `usr/local/sbin/wifi-watchdog.sh` | reconnect wifi if wlan0 is down; reload brcmfmac if it vanished |
+| `etc/systemd/system/wifi-watchdog.{service,timer}` | run the watchdog 30 s after boot, then every 60 s |
 | `lib/systemd/system-sleep/brcmfmac-str` | STR: rmmod/modprobe wifi (SDIO resume bug) |
 | `lib/systemd/system-sleep/panel-backlight-str` | STR: backlight off asleep, relight on resume |
 | `home/hpeyerl/cm3-dtbo/rebuild-dtb.sh` | stack the DT overlays into the base DTB |
@@ -37,7 +39,7 @@ aren't captured above. They're now the **Ansible playbook** in `../ansible/` —
 it on the box after a fresh flash:
 
 ```sh
-cd ~/evj55-dashboard/linux/cm3/ansible
+cd ~/evj55-dashboard/cm3/ansible
 ./RUNME_FIRST.sh     # apt update, install ansible-core, run provision.yml (-c local)
 sudo reboot          # apply the stacked DTB (panel + CAN), start the dashboard
 ```

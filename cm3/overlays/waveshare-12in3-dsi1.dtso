@@ -18,7 +18,7 @@
  *
  * Native 720x1920 portrait, 4-lane, RGB888; UI is 1920x720 rotated 270 in fbdev.
  * Pre-merge into the base DTB with fdtoverlay (NOT U-Boot fdtoverlays — that traps
- * into rescue on this board). See linux/cm3/README.md + project_cm3_can_dts memory.
+ * into rescue on this board). See cm3/README.md + project_cm3_can_dts memory.
  */
 /dts-v1/;
 /plugin/;

@@ -4,7 +4,7 @@ After=ws-panel-power.service
 Wants=ws-panel-power.service
 [Service]
 Type=simple
-ExecStart=/home/hpeyerl/evj55-dashboard/linux/build/dashboard /dev/fb0
+ExecStart=/home/hpeyerl/evj55-dashboard/build/dashboard /dev/fb0
 Restart=always
 RestartSec=2
 User=root

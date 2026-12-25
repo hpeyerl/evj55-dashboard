@@ -5,7 +5,7 @@
 make_pi_splash.py — render the FJ55 boot splash for the Pi 5 / Waveshare DSI panel.
 
 The panel is native 720x1920 PORTRAIT; the dashboard app renders a 1920x720
-landscape UI and rotates it 270 deg in software (see linux/README.md). Plymouth
+landscape UI and rotates it 270 deg in software (see README.md). Plymouth
 and the console draw straight to the raw framebuffer, so to make the truck appear
 UPRIGHT on the landscape-mounted panel we compose landscape, then pre-rotate 270
 to match the app's convention.

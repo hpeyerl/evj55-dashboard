@@ -22,8 +22,8 @@
   vars:
     user: hpeyerl
     repo: /home/hpeyerl/evj55-dashboard
-    overlays: /home/hpeyerl/evj55-dashboard/linux/cm3/overlays
-    target: /home/hpeyerl/evj55-dashboard/linux/cm3/target
+    overlays: /home/hpeyerl/evj55-dashboard/cm3/overlays
+    target: /home/hpeyerl/evj55-dashboard/cm3/target
     dtbo: /home/hpeyerl/cm3-dtbo
     packages:
       - can-utils
@@ -36,6 +36,7 @@
       - cmake
       - build-essential
       - libdrm-dev
+      - libgpiod-dev
       - pkg-config
       - device-tree-compiler
     overlay_map:
@@ -68,14 +69,14 @@
     - name: cmake configure
       ansible.builtin.command: cmake -B build -S .
       args:
-        chdir: "{{ repo }}/linux"
-        creates: "{{ repo }}/linux/build/CMakeCache.txt"
+        chdir: "{{ repo }}"
+        creates: "{{ repo }}/build/CMakeCache.txt"
 
     - name: cmake build (-j1, LVGL parallel race)
       ansible.builtin.command: cmake --build build -j1
       args:
-        chdir: "{{ repo }}/linux"
-        creates: "{{ repo }}/linux/build/dashboard"
+        chdir: "{{ repo }}"
+        creates: "{{ repo }}/build/dashboard"
 
     # ---- device tree: compile overlays, stack onto the base DTB ----
     - name: ensure dtbo dir
@@ -98,6 +99,21 @@
       ansible.builtin.command: "{{ dtbo }}/rebuild-dtb.sh"
       register: dtb_stack
       changed_when: "'installed stacked DTB' in dtb_stack.stdout"
+
+    # ---- Wi-Fi watchdog files (also baked from ../target/) ----
+    - name: install the Wi-Fi watchdog script and units
+      become: yes
+      ansible.builtin.copy:
+        remote_src: yes
+        src: "{{ target }}{{ item.path }}"
+        dest: "{{ item.path }}"
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: /usr/local/sbin/wifi-watchdog.sh,          mode: "0755" }
+        - { path: /etc/systemd/system/wifi-watchdog.service, mode: "0644" }
+        - { path: /etc/systemd/system/wifi-watchdog.timer,   mode: "0644" }
 
     # ---- systemd state (the "non-file" steps the target/ overlay can't carry) ----
     - name: daemon-reload
@@ -138,6 +154,12 @@
         - ws-backlight.service
         - can-up@can0.service
         - can-up@can1.service
+
+    - name: enable the Wi-Fi watchdog timer (first runs after the reboot)
+      become: yes
+      ansible.builtin.systemd:
+        name: wifi-watchdog.timer
+        enabled: yes
 
     # ---- boot-time trims ----
     - name: mask systemd-boot-update

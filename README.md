@@ -57,7 +57,7 @@ app links no DRM at runtime.)
 ## Build & run (native, on the target or a Pi)
 
 ```sh
-sudo apt install -y cmake build-essential libdrm-dev pkg-config
+sudo apt install -y cmake build-essential libdrm-dev libgpiod-dev pkg-config
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 

@@ -23,7 +23,7 @@ it was written, so it is **untested on the actual unit**. Review before running.
 
 ```sh
 # 1. build the dashboard first (see ../README.md)
-cd ~/GitHub/esp32p4_vehicle_dashboard/linux
+cd ~/evj55-dashboard
 cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
 
 # 2. apply the appliance conversion

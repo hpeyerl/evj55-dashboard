@@ -90,7 +90,7 @@ candump can0
 ### 5. Dashboard app
 Builds natively on the CM3 (aarch64) — it's already generic Linux:
 ```sh
-cd linux && cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
+cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
 ```
 fbdev `/dev/fb0` + evdev touch + SocketCAN `can0` + HTTP `:8080`. Watch the fb
 geometry/rotation; touch is GT911 auto-detected.

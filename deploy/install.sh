@@ -7,8 +7,8 @@
 #              dashboard auto-started on /dev/fb0, and console blanking disabled.
 #
 # Run ON THE PI, from the repo, as root:
-#     sudo linux/deploy/install.sh          # apply
-#     sudo linux/deploy/install.sh --revert # undo everything
+#     sudo deploy/install.sh          # apply
+#     sudo deploy/install.sh --revert # undo everything
 #
 # It is idempotent (safe to re-run) and backs up cmdline.txt/config.txt before
 # touching them. UNTESTED on this specific Pi — review, then run. Reboot to apply.
@@ -17,9 +17,8 @@ set -euo pipefail
 
 THEME=evj55
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$DEPLOY_DIR/../.." && pwd)"
-LINUX_DIR="$REPO_ROOT/linux"
-DASH_BIN="$LINUX_DIR/build/dashboard"
+REPO_ROOT="$(cd "$DEPLOY_DIR/.." && pwd)"
+DASH_BIN="$REPO_ROOT/build/dashboard"
 
 THEME_SRC="$DEPLOY_DIR/plymouth/$THEME"
 THEME_DST="/usr/share/plymouth/themes/$THEME"
@@ -47,7 +46,7 @@ apply() {
   echo "repo:      $REPO_ROOT"
   echo "boot dir:  $BOOT"
 
-  [ -x "$DASH_BIN" ] || { echo "!! dashboard binary not found/executable: $DASH_BIN"; echo "   build it first (see linux/README.md), then re-run."; exit 1; }
+  [ -x "$DASH_BIN" ] || { echo "!! dashboard binary not found/executable: $DASH_BIN"; echo "   build it first (see README.md), then re-run."; exit 1; }
 
   # 1) Plymouth theme -------------------------------------------------------
   echo "-- installing Plymouth theme '$THEME'"
@@ -60,7 +59,7 @@ apply() {
   # 2) systemd service (substitute paths) -----------------------------------
   echo "-- installing dashboard.service"
   sed -e "s#@DASHBOARD_BIN@#$DASH_BIN#g" \
-      -e "s#@WORKDIR@#$LINUX_DIR#g" \
+      -e "s#@WORKDIR@#$REPO_ROOT#g" \
       "$SVC_SRC" > "$SVC_DST"
   systemctl daemon-reload
   systemctl enable dashboard.service
