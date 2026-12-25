@@ -1,0 +1,14 @@
+[Unit]
+Description=Truck Wi-Fi network, sharing the radio with the shop Wi-Fi
+After=NetworkManager.service
+Requires=NetworkManager.service
+
+[Service]
+ExecStart=/usr/local/sbin/truck-wifi.sh run
+ExecStopPost=/usr/local/sbin/truck-wifi.sh restore
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

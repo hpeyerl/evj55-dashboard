@@ -37,6 +37,9 @@
       - build-essential
       - libdrm-dev
       - libgpiod-dev
+      - iw
+      - nftables
+      - dnsmasq-base
       - pkg-config
       - device-tree-compiler
     overlay_map:
@@ -160,6 +163,11 @@
       ansible.builtin.systemd:
         name: wifi-watchdog.timer
         enabled: yes
+
+    - name: install + enable the truck Wi-Fi network (starts on the reboot)
+      become: yes
+      ansible.builtin.command: "{{ repo }}/cm3/install-truck-wifi.sh"
+      changed_when: true
 
     # ---- boot-time trims ----
     - name: mask systemd-boot-update

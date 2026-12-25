@@ -5,6 +5,9 @@
 # the driver if the interface vanished, and (re)bring up the NM profile.
 PROFILE="${WIFI_PROFILE:-DebtRidge}"
 
+# truck-wifi.service looks after the radio itself while it is running.
+systemctl is-active -q truck-wifi.service && exit 0
+
 # Already connected? nothing to do.
 if nmcli -t -f DEVICE,STATE device status 2>/dev/null | grep -q "^wlan0:connected"; then
     exit 0

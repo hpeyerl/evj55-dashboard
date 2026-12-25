@@ -1,0 +1,21 @@
+# Firewall for the truck's Wi-Fi network (ap0). Loaded by truck-wifi.sh.
+# Devices on ap0 can reach each other and the services below on the CM3,
+# nothing else; nothing outside the CM3 can open a connection to them.
+table inet truck_wifi
+delete table inet truck_wifi
+table inet truck_wifi {
+	chain input {
+		type filter hook input priority 0; policy accept;
+		iifname != "ap0" accept
+		ct state established,related accept
+		icmp type echo-request accept
+		udp dport { 53, 67, 5353 } accept
+		tcp dport { 22, 53, 8080 } accept
+		drop
+	}
+	chain forward {
+		type filter hook forward priority 0; policy accept;
+		iifname "ap0" oifname != "ap0" drop
+		oifname "ap0" iifname != "ap0" drop
+	}
+}

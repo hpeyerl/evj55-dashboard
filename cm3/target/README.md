@@ -19,6 +19,9 @@ rsync -a --rsync-path="sudo rsync" cm3/target/ ev-dashboard.local:/
 | `etc/systemd/system/can-up@.service` | bring up canN @500k (enable can-up@can0, @can1) |
 | `etc/systemd/system/force-ssh.service` | keep SSH on (Radxa rsetup disables it) |
 | `etc/NetworkManager/conf.d/99-unmanage-can.conf` | NM ignores can* |
+| `usr/local/sbin/truck-wifi.sh`, `etc/systemd/system/truck-wifi.service` | the truck's own Wi-Fi network (`evj55`) beside the shop Wi-Fi, on one radio |
+| `etc/truck-wifi/` | its settings and firewall; the password is generated on the box |
+| `etc/NetworkManager/dnsmasq-shared.d/truck-ecus.conf` | fixed addresses for the ECUs |
 | `usr/local/sbin/wifi-watchdog.sh` | reconnect wifi if wlan0 is down; reload brcmfmac if it vanished |
 | `etc/systemd/system/wifi-watchdog.{service,timer}` | run the watchdog 30 s after boot, then every 60 s |
 | `lib/systemd/system-sleep/brcmfmac-str` | STR: rmmod/modprobe wifi (SDIO resume bug) |

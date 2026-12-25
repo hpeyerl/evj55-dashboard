@@ -32,6 +32,7 @@ after a kernel update (re-stacks the DTB) or to heal drift.
 | build the LVGL dashboard (`cmake`, **`-j1`** for the LVGL parallel race) | ARM native compile |
 | compile + stack DT overlays onto the base DTB (`rebuild-dtb.sh`) | needs the running kernel's dtb/headers |
 | install the Wi-Fi watchdog script + units, enable `wifi-watchdog.timer` | the enable is systemd state; files also baked from `../target/` |
+| install + enable the truck Wi-Fi network (`../install-truck-wifi.sh`) | generates the network password on the box |
 | enable `ssh` (retires the old broken `force-ssh` hack), `dashboard`, `ws-panel-power`, `ws-backlight`, `can-up@can0/1`; boot trims; hostname | systemd state, not files |
 
 Display + CAN units are only *enabled* (not started) by the playbook — they come
