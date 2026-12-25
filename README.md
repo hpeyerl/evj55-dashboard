@@ -83,6 +83,8 @@ sudo apt install -y libdrm-dev:arm64 libgpiod-dev:arm64 # arm64 pkgs come from p
 cmake -B build-arm64 -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-aarch64.cmake \
       -DCMAKE_BUILD_TYPE=Release
 cmake --build build-arm64 -j                  # -> build-arm64/dashboard (ARM aarch64)
+
+cm3/deploy.sh                                 # build, upload, restart, make permanent
 ```
 
 See [`cmake/toolchain-aarch64.cmake`](cmake/toolchain-aarch64.cmake) for the
