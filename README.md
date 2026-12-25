@@ -41,7 +41,7 @@ wiring, pin map and OTA flashing. A read-only snapshot also lives under
 - **Target:** Raspberry Pi 5 today; **Radxa CM3 (RK3566) on a CM4 IO board** as the
   production compute (paired with a custom vehicle-interface HAT).
 - **Live data:** vehicle CAN via **SocketCAN** (`can0`) — ZombieVerter VCU frames
-  (`zombie_can_map.txt` / `.json`); BMW i3 BMS pulled over HTTP.
+  (`zombie_can_map.txt` / `.json`); pack config and per-module cells pulled from PolyBMS over HTTP (`BMS_HOST`).
 - **HTTP API** on `:8080` — JSON data + PNG screenshot endpoints.
 - Touch via **evdev** (GT911 auto-detected).
 
@@ -92,7 +92,7 @@ multiarch sysroot notes (and the M-A:same pocket-matching gotcha).
 
 | Path | What |
 |------|------|
-| `src/` | Shared UI (`dashboard_ui.cpp`) + CAN parser + Linux app entry (`main_linux`, `stubs`, `bms_http`, `http_api`) |
+| `src/` | Shared UI (`dashboard_ui.cpp`, `ui_bms.cpp`) + CAN parser + Linux app entry (`main_linux`, `stubs`, `bms_http`, `http_api`) |
 | `include/` | Shared headers |
 | `compat/` | ESP-IDF API shims for the Linux build (`esp_err.h`, `esp_timer.h`, …) |
 | `cm3/` | Radxa CM3 provisioning — device-tree overlays, systemd units, `target/` filesystem mirror |

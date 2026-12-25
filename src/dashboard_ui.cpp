@@ -23,6 +23,7 @@
 
 #include "dashboard_ui.h"
 #include "dashboard_layout.h"
+#include "dashboard_ui_priv.h"
 #include "can_signals.h"
 #include "units.h"
 #include "wifi_manager.h"
@@ -35,31 +36,9 @@
 #ifdef __linux__
 #include <sys/statvfs.h>   // read-only-root health check (Pi/CM3 build)
 #endif
-#ifdef BMS_HTTP
-#include "bms_data.h"
-#endif
 
 LV_FONT_DECLARE(lv_font_montserrat_72)
 LV_FONT_DECLARE(lv_font_montserrat_110)
-
-// ── Colour palette ────────────────────────────────────────────────────────
-#define CLR_BG          lv_color_hex(0x07090E)
-#define CLR_PANEL       lv_color_hex(0x0B0F18)
-#define CLR_BORDER      lv_color_hex(0x161C26)
-#define CLR_CYAN        lv_color_hex(0x00E5FF)
-#define CLR_GREEN       lv_color_hex(0x10B981)
-#define CLR_AMBER       lv_color_hex(0xF59E0B)
-#define CLR_RED         lv_color_hex(0xEF4444)
-#define CLR_TEXT_DIM    lv_color_hex(0x2D3A50)
-#define CLR_TEXT_MID    lv_color_hex(0x4A5A70)
-#define CLR_TEXT_BRIGHT lv_color_hex(0xC8D6E5)
-#define CLR_WHITE       lv_color_hex(0xFFFFFF)
-#define CLR_ORANGE      lv_color_hex(0xF59E0B)
-
-// Sub-screen "safe area": keep content clear of the top-left HOME button and
-// the far-right ◀▶ arrow strip so the nav controls never occlude content.
-#define NAV_SAFE_TOP    16
-#define NAV_SAFE_RIGHT  240   // reserves the 🏠 ◀ ▶ cluster (3 x 64, 16px gaps)
 
 // ── Layout — see dashboard_layout.h (selected by DISPLAY_TARGET) ─────────
 // Layout constants (LEFT_W, RIGHT_W, BOT_H, ARC_R, METER_R etc.)
@@ -101,7 +80,6 @@ static lv_obj_t *s_lbl_speed   = NULL;
 static lv_obj_t *s_lbl_prnd[4];
 static lv_obj_t *s_lbl_range_badge = NULL;   // VCU Gear (27), long-press to change
 static lv_obj_t *s_lbl_motor_badge = NULL;   // VCU MotActive (129), long-press to change
-static void prv_add_arrow_nav(lv_obj_t *screen);   // fwd decl (used in home builder)
 static void prv_add_regen_button(lv_obj_t *screen); // fwd decl (used in home builder)
 static void prv_mode_badge_cb(lv_event_t *e);       // fwd decl (used in home builder)
 static lv_obj_t *s_lbl_cruise    = NULL;  // cruise speed target
@@ -710,12 +688,6 @@ void dashboard_ui_create(lv_display_t *disp)
 static void prv_ensure_settings_screen(void);
 static void prv_ensure_vcu_screen(void);
 static void prv_update_vcu(const DashData *d);
-static void prv_add_arrow_nav(lv_obj_t *screen);
-#ifdef BMS_HTTP
-static lv_obj_t *s_scr_bms = NULL;
-static void prv_ensure_bms_screen(void);
-static void prv_update_bms(void);
-#endif
 
 // ── RANGE / MOTOR badges: VCU read-back + long-press chooser ──────────────
 // Writes ZombieVerter Gear (27) / MotActive (129) over SDO. Stopped only: the
@@ -901,8 +873,7 @@ void dashboard_ui_update(const DashData *d)
                 break;
 #ifdef BMS_HTTP
             case DASH_SCREEN_BMS:
-                prv_ensure_bms_screen();
-                lv_screen_load(s_scr_bms);
+                lv_screen_load(ui_bms_screen());
                 break;
 #endif
             default: break;
@@ -1221,7 +1192,7 @@ void dashboard_ui_update(const DashData *d)
     // ── Status screen live values (cheap; no-ops until that screen is built) ─
     prv_update_vcu(d);
 #ifdef BMS_HTTP
-    prv_update_bms();   // no-op until BMS screen built
+    ui_bms_update();   // no-op until BMS screen built
 #endif
 
     // ── Invalidate ────────────────────────────────────────────────────────
@@ -1252,7 +1223,7 @@ static void prv_nav_arrow_cb(lv_event_t *e)
 }
 
 // Two thumb-friendly ◀ ▶ buttons at far-right-middle to cycle screens.
-static void prv_add_arrow_nav(lv_obj_t *screen)
+void prv_add_arrow_nav(lv_obj_t *screen)
 {
     // Far-right-middle cluster, one reachable row: 🏠 ◀ ▶ (filled home at the
     // left, then the screen-cycle arrows) — no more reaching for the top-left.
@@ -1284,7 +1255,7 @@ static void prv_add_arrow_nav(lv_obj_t *screen)
     }
 }
 
-static void prv_add_home_button(lv_obj_t *screen)
+void prv_add_home_button(lv_obj_t *screen)
 {
     // No visible top-left button (unreachable when steering-wheel-mounted — the
     // 🏠 in the right-middle nav cluster replaces it). Keep tap-anywhere-home as
@@ -1581,221 +1552,6 @@ static void prv_update_vcu(const DashData *d)
     snprintf(b, sizeof b, "%.1f",    d->trip_miles);      lv_label_set_text(s_st_val[ST_TRIP],  b);
     snprintf(b, sizeof b, "%.0f %%", d->can_load_pct);    lv_label_set_text(s_st_val[ST_CANLOAD], b);
 }
-
-#ifdef BMS_HTTP
-// ── BMS screen: pack summary + per-module cell grid (from HTTP /api/data) ──
-#define BMS_UI_MODS   8
-#define BMS_UI_CELLS  12
-enum { BS_PACK, BS_SOC, BS_LOW, BS_HIGH, BS_DELTA, BS_MODDLT, BS_TEMP, BS_CURR, BS_N };
-static const char *bs_name[BS_N] =
-    { "PACK", "SOC", "MIN CELL", "MAX CELL", "CELL DLT", "MOD DLT", "AVG TEMP", "CURRENT" };
-static lv_obj_t *s_bms_sumval[BS_N];
-static lv_obj_t *s_bms_modcard[BMS_UI_MODS];
-static lv_obj_t *s_bms_modv[BMS_UI_MODS];
-static lv_obj_t *s_bms_modt[BMS_UI_MODS];
-static lv_obj_t *s_bms_cell[BMS_UI_MODS][BMS_UI_CELLS];
-static lv_obj_t *s_bms_celllbl[BMS_UI_MODS][BMS_UI_CELLS];
-
-// Physical mounting in the truck: which modules sit at the FRONT (rest = rear),
-// so front/rear thermal groups are visually separable. 0-based (idx 0 = M1).
-// Front = M1, M4, M5 (all confirmed 2026-08-26).
-// Edit this array to re-map front vs rear.
-static const bool bms_mod_front[BMS_UI_MODS] =
-    { true, false, false, true, true, false, false, false };
-
-// f: 0 (lowest cell) .. 1 (highest cell). blue -> green -> red, dimmed by scale.
-static lv_color_t bms_heat(float f, float scale)
-{
-    if (f < 0) f = 0; if (f > 1) f = 1;
-    float r, g, bl;
-    if (f < 0.5f) { float u = f / 0.5f;
-        r  = 0x22 + u * (0x10 - 0x22);
-        g  = 0x66 + u * (0xB9 - 0x66);
-        bl = 0xEF + u * (0x81 - 0xEF);
-    } else { float u = (f - 0.5f) / 0.5f;
-        r  = 0x10 + u * (0xEF - 0x10);
-        g  = 0xB9 + u * (0x44 - 0xB9);
-        bl = 0x81 + u * (0x44 - 0x81);
-    }
-    return lv_color_make((uint8_t)(r * scale), (uint8_t)(g * scale), (uint8_t)(bl * scale));
-}
-
-static void prv_ensure_bms_screen(void)
-{
-    if (s_scr_bms) return;
-    const lv_coord_t W = LCD_H_RES, H = LCD_V_RES;
-    s_scr_bms = lv_obj_create(NULL);
-    lv_obj_set_style_bg_color(s_scr_bms, CLR_BG, 0);
-    lv_obj_set_style_bg_opa(s_scr_bms, LV_OPA_COVER, 0);
-    lv_obj_clear_flag(s_scr_bms, LV_OBJ_FLAG_SCROLLABLE);
-
-    // ── summary strip ──
-    lv_obj_t *sum = lv_obj_create(s_scr_bms);
-    lv_obj_set_size(sum, W - 12 - NAV_SAFE_RIGHT, 92);   // match module-row span below
-    lv_obj_align(sum, LV_ALIGN_TOP_LEFT, 12, 10);        // left-align with the module cards
-    lv_obj_set_style_bg_opa(sum, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(sum, 0, 0);
-    lv_obj_set_style_pad_all(sum, 0, 0);
-    lv_obj_set_style_pad_column(sum, 8, 0);
-    lv_obj_set_flex_flow(sum, LV_FLEX_FLOW_ROW);
-    lv_obj_clear_flag(sum, LV_OBJ_FLAG_SCROLLABLE);
-    for (int i = 0; i < BS_N; i++) {
-        lv_obj_t *tile = lv_obj_create(sum);
-        lv_obj_set_flex_grow(tile, 1);
-        lv_obj_set_height(tile, LV_PCT(100));
-        lv_obj_set_style_bg_color(tile, CLR_PANEL, 0);
-        lv_obj_set_style_border_color(tile, CLR_BORDER, 0);
-        lv_obj_set_style_border_width(tile, 1, 0);
-        lv_obj_set_style_radius(tile, 8, 0);
-        lv_obj_set_style_pad_all(tile, 8, 0);
-        lv_obj_clear_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_t *nm = lv_label_create(tile);
-        lv_label_set_text(nm, bs_name[i]);
-        lv_obj_set_style_text_color(nm, CLR_TEXT_MID, 0);
-        lv_obj_set_style_text_font(nm, &lv_font_montserrat_14, 0);
-        lv_obj_align(nm, LV_ALIGN_TOP_LEFT, 0, 0);
-        lv_obj_t *vl = lv_label_create(tile);
-        lv_label_set_text(vl, "--");
-        lv_obj_set_style_text_color(vl, CLR_TEXT_BRIGHT, 0);
-        lv_obj_set_style_text_font(vl, &lv_font_montserrat_24, 0);
-        lv_obj_align(vl, LV_ALIGN_BOTTOM_LEFT, 0, 0);
-        s_bms_sumval[i] = vl;
-    }
-
-    // ── module cards ──
-    lv_obj_t *mods = lv_obj_create(s_scr_bms);
-    lv_obj_set_size(mods, W - 12 - NAV_SAFE_RIGHT, H - BOT_H - 92 - 34);  // clear arrows
-    lv_obj_align(mods, LV_ALIGN_TOP_LEFT, 12, 110);
-    lv_obj_set_style_bg_opa(mods, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(mods, 0, 0);
-    lv_obj_set_style_pad_all(mods, 0, 0);
-    lv_obj_set_style_pad_column(mods, 8, 0);
-    lv_obj_set_flex_flow(mods, LV_FLEX_FLOW_ROW);
-    lv_obj_clear_flag(mods, LV_OBJ_FLAG_SCROLLABLE);
-
-    for (int m = 0; m < BMS_UI_MODS; m++) {
-        lv_obj_t *card = lv_obj_create(mods);
-        s_bms_modcard[m] = card;
-        const bool     front = bms_mod_front[m];          // truck front vs rear
-        const lv_color_t grp  = front ? CLR_CYAN : CLR_AMBER;
-        lv_obj_set_flex_grow(card, 1);
-        lv_obj_set_height(card, LV_PCT(100));
-        lv_obj_set_style_bg_color(card, CLR_PANEL, 0);
-        lv_obj_set_style_border_color(card, grp, 0);       // group-colored ring
-        lv_obj_set_style_border_width(card, 2, 0);
-        lv_obj_set_style_radius(card, 8, 0);
-        lv_obj_set_style_pad_all(card, 6, 0);
-        lv_obj_set_style_pad_row(card, 3, 0);
-        lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
-        lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
-
-        char hb[20]; snprintf(hb, sizeof hb, "M%d  %s", m + 1, front ? "FWD" : "REAR");
-        lv_obj_t *hdr = lv_label_create(card);
-        lv_label_set_text(hdr, hb);
-        lv_obj_set_style_text_color(hdr, grp, 0);
-        lv_obj_set_style_text_font(hdr, &lv_font_montserrat_18, 0);
-        lv_obj_t *mv = lv_label_create(card);
-        lv_label_set_text(mv, "--");
-        lv_obj_set_style_text_color(mv, CLR_TEXT_BRIGHT, 0);
-        lv_obj_set_style_text_font(mv, &lv_font_montserrat_14, 0);
-        s_bms_modv[m] = mv;
-        lv_obj_t *mt = lv_label_create(card);
-        lv_label_set_text(mt, "--");
-        lv_obj_set_style_text_color(mt, CLR_TEXT_MID, 0);
-        lv_obj_set_style_text_font(mt, &lv_font_montserrat_14, 0);
-        s_bms_modt[m] = mt;
-
-        lv_obj_t *cg = lv_obj_create(card);
-        lv_obj_set_width(cg, LV_PCT(100));
-        lv_obj_set_flex_grow(cg, 1);
-        lv_obj_set_style_bg_opa(cg, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_width(cg, 0, 0);
-        lv_obj_set_style_pad_all(cg, 0, 0);
-        lv_obj_set_style_pad_row(cg, 3, 0);
-        lv_obj_set_style_pad_column(cg, 3, 0);
-        lv_obj_set_flex_flow(cg, LV_FLEX_FLOW_ROW_WRAP);
-        lv_obj_clear_flag(cg, LV_OBJ_FLAG_SCROLLABLE);
-        for (int c = 0; c < BMS_UI_CELLS; c++) {
-            lv_obj_t *cell = lv_obj_create(cg);
-            lv_obj_set_size(cell, LV_PCT(48), LV_PCT(15));
-            lv_obj_set_style_bg_color(cell, CLR_BG, 0);
-            lv_obj_set_style_border_width(cell, 0, 0);
-            lv_obj_set_style_radius(cell, 4, 0);
-            lv_obj_set_style_pad_all(cell, 0, 0);
-            lv_obj_clear_flag(cell, LV_OBJ_FLAG_SCROLLABLE);
-            s_bms_cell[m][c] = cell;
-            lv_obj_t *cl = lv_label_create(cell);
-            lv_label_set_text(cl, "--");
-            lv_obj_set_style_text_color(cl, CLR_TEXT_BRIGHT, 0);
-            lv_obj_set_style_text_font(cl, &lv_font_montserrat_14, 0);
-            lv_obj_center(cl);
-            s_bms_celllbl[m][c] = cl;
-        }
-    }
-    prv_add_home_button(s_scr_bms);
-    prv_add_arrow_nav(s_scr_bms);
-}
-
-static void prv_update_bms(void)
-{
-    if (!s_bms_sumval[BS_PACK]) return;   // screen not built yet
-    char b[24];
-    if (!g_bms.valid) {
-        lv_label_set_text(s_bms_sumval[BS_PACK], "...");
-        return;
-    }
-    float lo = g_bms.lowCell, hi = g_bms.highCell;
-    float span = hi - lo; if (span < 0.001f) span = 0.001f;
-
-    snprintf(b, sizeof b, "%.1f V", g_bms.packV);    lv_label_set_text(s_bms_sumval[BS_PACK], b);
-    snprintf(b, sizeof b, "%.1f %%", g_bms.soc);     lv_label_set_text(s_bms_sumval[BS_SOC],  b);
-    snprintf(b, sizeof b, "%.3f", lo);               lv_label_set_text(s_bms_sumval[BS_LOW],  b);
-    snprintf(b, sizeof b, "%.3f", hi);               lv_label_set_text(s_bms_sumval[BS_HIGH], b);
-    int dmv = (int)((hi - lo) * 1000.0f + 0.5f);
-    snprintf(b, sizeof b, "%d mV", dmv);             lv_label_set_text(s_bms_sumval[BS_DELTA], b);
-    lv_obj_set_style_text_color(s_bms_sumval[BS_DELTA],
-        dmv < 30 ? CLR_GREEN : dmv < 100 ? CLR_ORANGE : CLR_RED, 0);
-    snprintf(b, sizeof b, "%.1f C", g_bms.avgTemp);  lv_label_set_text(s_bms_sumval[BS_TEMP], b);
-    snprintf(b, sizeof b, "%.1f A", g_bms.currentA); lv_label_set_text(s_bms_sumval[BS_CURR], b);
-
-    int nm = g_bms.numModules; if (nm > BMS_UI_MODS) nm = BMS_UI_MODS;
-
-    // Module-to-module spread — the number that matters for this pack. The CSCs
-    // balance perfectly WITHIN a module but never across, so this is the real
-    // imbalance (and CELL DLT above is ~1/12 of it). modLo/modHi also drive the
-    // per-module voltage colour so the high/low outliers pop.
-    float modLo = 1e9f, modHi = -1e9f;
-    for (int m = 0; m < nm; m++) {
-        float v = g_bms.modules[m].voltage;
-        if (v < modLo) modLo = v;
-        if (v > modHi) modHi = v;
-    }
-    float modSpan = (nm > 0) ? (modHi - modLo) : 0.0f;
-    snprintf(b, sizeof b, "%.2f V", modSpan); lv_label_set_text(s_bms_sumval[BS_MODDLT], b);
-    lv_obj_set_style_text_color(s_bms_sumval[BS_MODDLT],
-        modSpan < 0.30f ? CLR_GREEN : modSpan < 1.0f ? CLR_ORANGE : CLR_RED, 0);
-
-    for (int m = 0; m < BMS_UI_MODS; m++) {
-        if (m >= nm) { lv_obj_add_flag(s_bms_modcard[m], LV_OBJ_FLAG_HIDDEN); continue; }
-        lv_obj_clear_flag(s_bms_modcard[m], LV_OBJ_FLAG_HIDDEN);
-        BmsModule *bm = &g_bms.modules[m];
-        snprintf(b, sizeof b, "%.2f V", bm->voltage);     lv_label_set_text(s_bms_modv[m], b);
-        // colour the module voltage by its offset: blue = low SoC, red = high
-        float mf = (modSpan > 0.001f) ? (bm->voltage - modLo) / modSpan : 0.5f;
-        lv_obj_set_style_text_color(s_bms_modv[m], bms_heat(mf, 1.0f), 0);
-        snprintf(b, sizeof b, "%d/%d C", bm->t1, bm->t2); lv_label_set_text(s_bms_modt[m], b);
-        lv_obj_set_style_border_color(s_bms_modcard[m], bm->faulted ? CLR_RED : CLR_BORDER, 0);
-        int nc = bm->num_cells; if (nc > BMS_UI_CELLS) nc = BMS_UI_CELLS;
-        for (int c = 0; c < BMS_UI_CELLS; c++) {
-            if (c >= nc) { lv_obj_add_flag(s_bms_cell[m][c], LV_OBJ_FLAG_HIDDEN); continue; }
-            lv_obj_clear_flag(s_bms_cell[m][c], LV_OBJ_FLAG_HIDDEN);
-            float v = bm->cells[c];
-            lv_obj_set_style_bg_color(s_bms_cell[m][c], bms_heat((v - lo) / span, 0.55f), 0);
-            snprintf(b, sizeof b, "%.3f", v); lv_label_set_text(s_bms_celllbl[m][c], b);
-        }
-    }
-}
-#endif // BMS_HTTP
 
 extern "C" void dashboard_ui_set_screen(dash_screen_t screen)
 {

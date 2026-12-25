@@ -378,7 +378,7 @@ int main(int argc, char **argv)
         int8_t req = gear_shifter_current();
         if (req >= 0) g_dash.gear = (uint8_t)req;
 
-        // poll the BMW i3 BMS web API (only while the BMS screen is showing)
+        // poll the PolyBMS web API (only while the BMS screen is showing)
         bms_http_poll(millis_cb(), scr == DASH_SCREEN_BMS);
 
         dashboard_ui_update(&g_dash);

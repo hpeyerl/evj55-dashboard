@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // =============================================================
-//  bms_http.c — poll the BMW i3 BMS web API and fill g_bms
+//  bms_http.c - poll the PolyBMS web API and fill g_bms
 //
 //  Minimal HTTP/1.0 GET over a raw socket (no libcurl dependency)
 //  + cJSON parse. Bounded connect/read timeout so a missing BMS
@@ -111,24 +111,98 @@ static bool jbool(const cJSON *o, const char *k)
     return cJSON_IsBool(i) ? cJSON_IsTrue(i) : false;
 }
 
+static void jstr(const cJSON *o, const char *k, char *out, size_t len)
+{
+    const cJSON *i = cJSON_GetObjectItemCaseSensitive(o, k);
+
+    snprintf(out, len, "%s", cJSON_IsString(i) ? i->valuestring : "");
+}
+
+// GET path and parse it as JSON; caller cJSON_Delete()s. NULL on any failure.
+static cJSON *get_json(const char *path)
+{
+    char *body;
+    cJSON *root;
+
+    body = http_get_body(bms_host(), path, 500);
+    if (!body)
+        return NULL;
+    root = cJSON_Parse(body);
+    free(body);
+    return root;
+}
+
+// PolyBMS lists modules in the order it discovered them, which changes from
+// boot to boot. Sort by (bus, addr) so each module keeps its place on screen.
+static int module_cmp(const void *a, const void *b)
+{
+    const BmsModule *ma = (const BmsModule *)a;
+    const BmsModule *mb = (const BmsModule *)b;
+
+    if (ma->bus != mb->bus)
+        return (int)ma->bus - (int)mb->bus;
+    return (int)ma->addr - (int)mb->addr;
+}
+
+static void parse_module(const cJSON *m, BmsModule *bm)
+{
+    const cJSON *cells, *c;
+    int ci = 0;
+
+    bm->bus     = (uint8_t)jnum(m, "bus");
+    bm->addr    = (uint8_t)jnum(m, "addr");
+    bm->voltage = (float)jnum(m, "voltage");
+    bm->t1      = (int16_t)jnum(m, "t1");
+    bm->t2      = (int16_t)jnum(m, "t2");
+    bm->faulted = jbool(m, "faulted");
+    jstr(m, "src", bm->src, sizeof bm->src);
+    jstr(m, "slave", bm->slave, sizeof bm->slave);
+
+    cells = cJSON_GetObjectItemCaseSensitive(m, "cells");
+    cJSON_ArrayForEach(c, cells) {
+        if (ci >= BMS_MAX_CELLS)
+            break;
+        bm->cells[ci++] = cJSON_IsNumber(c) ? (float)c->valuedouble : 0.0f;
+    }
+    bm->num_cells = (uint8_t)ci;
+}
+
+// Configured module count (series x parallel) from /api/settings; 0 on failure.
+static uint8_t fetch_cfg_modules(void)
+{
+    cJSON *root;
+    double n, p;
+
+    root = get_json("/api/settings");
+    if (!root)
+        return 0;
+    n = jnum(root, "numSeries");
+    p = jnum(root, "numParallel");
+    cJSON_Delete(root);
+    if (p > 1)
+        n *= p;
+    return (n > 0 && n <= UINT8_MAX) ? (uint8_t)n : 0;
+}
+
 void bms_http_poll(uint32_t now_ms, bool active)
 {
-    static uint32_t last = 0;
-    static bool     first = true;
+    static uint32_t last = 0, cfg_last = 0;
+    static uint8_t  cfg_modules = 0;
+    static bool     first = true, cfg_tried = false;
+    const cJSON *mods, *m;
+    cJSON *root;
+    BmsData t;
+    uint8_t n;
+    int mi = 0;
 
     if (!active) return;
     if (!first && (uint32_t)(now_ms - last) < 2000) return;
     first = false;
     last  = now_ms;
 
-    char *body = http_get_body(bms_host(), "/api/data", 500);
-    if (!body) return;
-
-    cJSON *root = cJSON_Parse(body);
-    free(body);
+    root = get_json("/api/data");
     if (!root) return;
 
-    BmsData t;
     memset(&t, 0, sizeof t);
     t.packV        = (float)jnum(root, "packV");
     t.soc          = (float)jnum(root, "soc");
@@ -139,33 +213,27 @@ void bms_http_poll(uint32_t now_ms, bool active)
     t.faulted      = jbool(root, "faulted");
     t.chargerActive= jbool(root, "chargerActive");
 
-    const cJSON *mods = cJSON_GetObjectItemCaseSensitive(root, "modules");
-    int mi = 0;
-    if (cJSON_IsArray(mods)) {
-        const cJSON *m;
-        cJSON_ArrayForEach(m, mods) {
-            if (mi >= BMS_MAX_MODULES) break;
-            BmsModule *bm = &t.modules[mi];
-            bm->addr    = (uint8_t)jnum(m, "addr");
-            bm->voltage = (float)jnum(m, "voltage");
-            bm->t1      = (int16_t)jnum(m, "t1");
-            bm->t2      = (int16_t)jnum(m, "t2");
-            bm->faulted = jbool(m, "faulted");
-            const cJSON *cells = cJSON_GetObjectItemCaseSensitive(m, "cells");
-            int ci = 0;
-            if (cJSON_IsArray(cells)) {
-                const cJSON *c;
-                cJSON_ArrayForEach(c, cells) {
-                    if (ci >= BMS_MAX_CELLS) break;
-                    bm->cells[ci++] = cJSON_IsNumber(c) ? (float)c->valuedouble : 0.0f;
-                }
-            }
-            bm->num_cells = (uint8_t)ci;
-            mi++;
-        }
+    // Count the modules actually listed: PolyBMS holds its own "numModules" at
+    // the last good value when every module has gone quiet.
+    mods = cJSON_GetObjectItemCaseSensitive(root, "modules");
+    cJSON_ArrayForEach(m, mods) {
+        if (mi >= BMS_MAX_MODULES)
+            break;
+        parse_module(m, &t.modules[mi++]);
     }
+    qsort(t.modules, (size_t)mi, sizeof t.modules[0], module_cmp);
     t.numModules = (uint8_t)mi;
     cJSON_Delete(root);
+
+    // The configuration rarely changes; keep the last good value on failure.
+    if (!cfg_tried || (uint32_t)(now_ms - cfg_last) >= 60000) {
+        cfg_tried = true;
+        cfg_last  = now_ms;
+        n = fetch_cfg_modules();
+        if (n > 0)
+            cfg_modules = n;
+    }
+    t.cfgModules = cfg_modules;
 
     t.valid          = true;
     t.last_update_ms = now_ms;

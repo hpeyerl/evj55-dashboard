@@ -1,0 +1,38 @@
+// SPDX-FileCopyrightText: 2026 Herb Peyerl
+// SPDX-License-Identifier: BSD-3-Clause
+
+// =============================================================
+//  dashboard_ui_priv.h - shared by the dashboard UI source files
+//  (dashboard_ui.cpp and the per-screen ui_*.cpp). Not a public API.
+// =============================================================
+#pragma once
+#include "lvgl.h"
+
+// Colour palette
+#define CLR_BG          lv_color_hex(0x07090E)
+#define CLR_PANEL       lv_color_hex(0x0B0F18)
+#define CLR_BORDER      lv_color_hex(0x161C26)
+#define CLR_CYAN        lv_color_hex(0x00E5FF)
+#define CLR_GREEN       lv_color_hex(0x10B981)
+#define CLR_AMBER       lv_color_hex(0xF59E0B)
+#define CLR_RED         lv_color_hex(0xEF4444)
+#define CLR_TEXT_DIM    lv_color_hex(0x2D3A50)
+#define CLR_TEXT_MID    lv_color_hex(0x4A5A70)
+#define CLR_TEXT_BRIGHT lv_color_hex(0xC8D6E5)
+#define CLR_WHITE       lv_color_hex(0xFFFFFF)
+#define CLR_ORANGE      lv_color_hex(0xF59E0B)
+
+// Sub-screen "safe area": keep content clear of the top edge and of the
+// far-right home/prev/next button cluster (3 x 64 px, 16 px gaps).
+#define NAV_SAFE_TOP    16
+#define NAV_SAFE_RIGHT  240
+
+// Navigation controls (dashboard_ui.cpp)
+void prv_add_arrow_nav(lv_obj_t *screen);
+void prv_add_home_button(lv_obj_t *screen);
+
+#ifdef BMS_HTTP
+// BMS screen (ui_bms.cpp)
+lv_obj_t *ui_bms_screen(void);	// builds the screen on first use
+void ui_bms_update(void);	// no-op until the screen is built
+#endif
