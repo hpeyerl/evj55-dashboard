@@ -89,7 +89,7 @@ place_tag(const BmsModule *bm)
 {
 	switch (bm->bus) {
 	case BUS_FRONT:
-		return ("FWD");
+		return ("FRONT");
 	case BUS_REAR:
 		return ("REAR");
 	default:
