@@ -1,10 +1,10 @@
 // =============================================================
-//  bms_data.h - PolyBMS live snapshot (from its HTTP API)
+//  bms_data.h - PolyBMS live snapshot (from its CAN SDO server)
 //
-//  Populated on Linux by bms_http_poll() (src/bms_http.c),
-//  read by the BMS screen in ui_bms.cpp. Single-threaded:
-//  the poll runs in the same loop as dashboard_ui_update(), so no
-//  locking is needed.
+//  Populated on Linux by bms_sdo_poll() (src/bms_sdo.c),
+//  read by the BMS screen in ui_bms.cpp. g_bms is only written by
+//  bms_sdo_poll() in the main loop (the reader thread hands over
+//  under a lock), so the UI reads it without locking.
 // =============================================================
 #pragma once
 #include <stdint.h>
@@ -14,7 +14,7 @@
 // PolyBMS defaults (pool_config.h, BMSModule.h).
 #define BMS_MAX_MODULES 16
 #define BMS_MAX_CELLS   16
-#define BMS_LABEL_LEN   12
+#define BMS_LABEL_LEN   13      // 12 chars on the wire + NUL
 
 #ifdef __cplusplus
 extern "C" {
@@ -45,7 +45,6 @@ typedef struct {
     uint8_t  numModules;      // live modules, = entries used in modules[]
     uint8_t  cfgModules;      // modules PolyBMS is configured for, 0 = unknown
     bool     faulted;
-    bool     chargerActive;
     BmsModule modules[BMS_MAX_MODULES];   // sorted by (bus, addr)
 } BmsData;
 

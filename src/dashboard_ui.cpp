@@ -871,7 +871,7 @@ void dashboard_ui_update(const DashData *d)
                 prv_ensure_vcu_screen();
                 lv_screen_load(s_scr_vcu);
                 break;
-#ifdef BMS_HTTP
+#ifdef BMS_SCREEN
             case DASH_SCREEN_BMS:
                 lv_screen_load(ui_bms_screen());
                 break;
@@ -1191,7 +1191,7 @@ void dashboard_ui_update(const DashData *d)
 
     // ── Status screen live values (cheap; no-ops until that screen is built) ─
     prv_update_vcu(d);
-#ifdef BMS_HTTP
+#ifdef BMS_SCREEN
     ui_bms_update();   // no-op until BMS screen built
 #endif
 
@@ -1207,7 +1207,7 @@ static void prv_nav_arrow_cb(lv_event_t *e)
 {
     int dir = (int)(intptr_t)lv_event_get_user_data(e);
     if (dir == 0) { dashboard_ui_set_screen(DASH_SCREEN_HOME); return; }  // 🏠
-#ifdef BMS_HTTP
+#ifdef BMS_SCREEN
     static const dash_screen_t order[] = { DASH_SCREEN_HOME, DASH_SCREEN_VCU,
                                            DASH_SCREEN_BMS, DASH_SCREEN_SETTINGS };
 #else

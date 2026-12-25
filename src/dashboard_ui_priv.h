@@ -31,7 +31,7 @@
 void prv_add_arrow_nav(lv_obj_t *screen);
 void prv_add_home_button(lv_obj_t *screen);
 
-#ifdef BMS_HTTP
+#ifdef BMS_SCREEN
 // BMS screen (ui_bms.cpp)
 lv_obj_t *ui_bms_screen(void);	// builds the screen on first use
 void ui_bms_update(void);	// no-op until the screen is built

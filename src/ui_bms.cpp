@@ -7,7 +7,7 @@
 //  The module count, names and cells per module all come from PolyBMS
 //  (g_bms); the cards are rebuilt whenever that set changes.
 // =============================================================
-#ifdef BMS_HTTP
+#ifdef BMS_SCREEN
 #include "dashboard_ui_priv.h"
 #include "dashboard_layout.h"
 #include "bms_data.h"
@@ -45,7 +45,9 @@ struct mod_card {
 
 /*
  * Each end of the truck has its own CSC bus, so the PolyBMS bus number gives
- * the thermal group: CAN0 = front (3 modules), CAN1 = rear (7 modules).
+ * the module's place: bus 0 = front (3 modules), bus 1 = rear (7 modules).
+ * Cards are titled by place, not by PolyBMS's controller label ("CAN0"),
+ * which would read as one of the truck's CAN1-3 buses.
  */
 #define BUS_FRONT	0
 #define BUS_REAR	1
@@ -152,14 +154,18 @@ build_card(struct mod_card *mc, const BmsModule *bm, int x, int y, int w,
     int h, int cols)
 {
 	char name[2 * BMS_LABEL_LEN + 2];
+	const char *place;
 	lv_obj_t *lbl;
 	int c, cw, ch, rows;
 
-	/* Same naming as the PolyBMS web page. */
+	/* "FRONT CSC4"; a bus with no known place keeps the PolyBMS label. */
+	place = place_tag(bm);
+	if (place[0] == '\0')
+		place = bm->src;
 	if (bm->slave[0] != '\0')
-		snprintf(name, sizeof(name), "%s:%s", bm->src, bm->slave);
+		snprintf(name, sizeof(name), "%s %s", place, bm->slave);
 	else
-		snprintf(name, sizeof(name), "%s #%d", bm->src, bm->addr);
+		snprintf(name, sizeof(name), "%s #%d", place, bm->addr);
 
 	mc->card = make_box(s_grid, CLR_PANEL, 8);
 	lv_obj_set_pos(mc->card, x, y);
@@ -176,9 +182,6 @@ build_card(struct mod_card *mc, const BmsModule *bm, int x, int y, int w,
 	mc->volts = make_label(mc->card, "--", &lv_font_montserrat_14,
 	    CLR_TEXT_BRIGHT);
 	lv_obj_set_pos(mc->volts, 0, 23);
-	lbl = make_label(mc->card, place_tag(bm), &lv_font_montserrat_14,
-	    place_color(bm, CLR_TEXT_MID));
-	lv_obj_align(lbl, LV_ALIGN_TOP_RIGHT, 0, 23);
 	mc->temps = make_label(mc->card, "--", &lv_font_montserrat_14,
 	    CLR_TEXT_MID);
 	lv_obj_set_pos(mc->temps, 0, 41);
@@ -369,4 +372,4 @@ ui_bms_update(void)
 		}
 	}
 }
-#endif /* BMS_HTTP */
+#endif /* BMS_SCREEN */

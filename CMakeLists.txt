@@ -36,7 +36,7 @@ add_executable(dashboard
   src/main_linux.cpp
   src/stubs.cpp
   src/vss_reader.cpp
-  src/bms_http.c
+  src/bms_sdo.c
   src/http_api.c
   ${REPO}/src/dashboard_ui.cpp
   ${REPO}/src/ui_bms.cpp
@@ -57,7 +57,7 @@ else()
   set(UNITS_METRIC_VAL 0)
 endif()
 target_compile_definitions(dashboard PRIVATE
-    DISPLAY_TARGET=2 SIM_DATA=1 LCD_H_RES=1920 LCD_V_RES=720 BMS_HTTP=1
+    DISPLAY_TARGET=2 SIM_DATA=1 LCD_H_RES=1920 LCD_V_RES=720 BMS_SCREEN=1
     UNITS_METRIC=${UNITS_METRIC_VAL})
 
 # Include order matters: compat shims first (shadow esp_timer.h / wifi_manager.h /

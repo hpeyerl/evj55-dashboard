@@ -36,7 +36,7 @@
 #include "can_parser.h"      // DashData
 #include "vss_reader.h"    // VSS speed reader (GPIO3_D3 pulse -> mph)
 #include "gear_shifter.h"    // gear_shifter_current()
-#include "bms_http.h"        // bms_http_poll()
+#include "bms_sdo.h"         // bms_sdo_start(), bms_sdo_poll()
 #include "http_api.h"        // http_api_start()
 
 // Auto-detect the touchscreen's evdev node by scanning input device names.
@@ -236,6 +236,9 @@ int main(int argc, char **argv)
     // process starts — a boot race), keep retrying ~1 Hz and switch over the instant
     // it appears, instead of being stuck for the whole session.
     uint32_t can_retry_t0 = millis_cb();
+    // PolyBMS answers SDO on the same bus as the Zombie (truck CAN1).
+    if (bms_sdo_start(can_iface) != 0)
+        fprintf(stderr, "bms: SDO reader did not start\n");
 
     // g_dash is defined + initialized in can_parser.cpp (dir_confirmed=INT8_MIN);
     // do NOT memset it here. In CAN mode parse_can_frame() fills it from frames.
@@ -378,8 +381,8 @@ int main(int argc, char **argv)
         int8_t req = gear_shifter_current();
         if (req >= 0) g_dash.gear = (uint8_t)req;
 
-        // poll the PolyBMS web API (only while the BMS screen is showing)
-        bms_http_poll(millis_cb(), scr == DASH_SCREEN_BMS);
+        // PolyBMS over SDO (read only while the BMS screen is showing)
+        bms_sdo_poll(millis_cb(), scr == DASH_SCREEN_BMS);
 
         dashboard_ui_update(&g_dash);
         lv_timer_handler();
