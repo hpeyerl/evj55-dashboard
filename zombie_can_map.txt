@@ -12,6 +12,9 @@
 #  Syntax:  can t <param> <canid> <startbit> <length_bits> <gain>
 #  NOTE: the CAN-ID field is DECIMAL.
 #        1296 = 0x510   1297 = 0x511   1298 = 0x512   1299 = 0x513
+#        1300 = 0x514
+#  Zombie sends every mapped frame every 100 ms (canMap->SendAll() in
+#  Ms100Task, Stm32-vcu src/stm32_vcu.cpp).
 #        (chosen clear of the busy 0x080-0x1FF inverter range)
 #
 #  Dashboard decodes little-endian; signed params (speed, dir,
@@ -32,6 +35,13 @@ can d idc
 can d uaux
 can d potnom
 can d Gear
+
+can d torque
+can d INVudc
+can d TorqDerate
+can d lasterr
+can d InvStat
+can d GearFB
 
 # -- 0x510 (1296): core --
 can t speed  1296 0  16 1
@@ -58,5 +68,16 @@ can t din_12Vgp   1298 24 8  1
 can t tmpm   1299 0  16 10
 can t tmphs  1299 16 16 10
 can t tmpaux 1299 32 16 10
+
+# -- 0x514 (1300): trip recorder extras --
+# torque = inverter demand (dig, signed); INVudc = inverter-side DC volts;
+# TorqDerate = LIMITREASON bitmask (1 UDClimLow 2 UDClimHigh 4 IDClimLow
+# 8 IDClimHigh 16 TempLim); GearFB = hi/lo actually engaged (0=Low 1=High).
+can t torque     1300 0  16 1
+can t INVudc     1300 16 16 10
+can t TorqDerate 1300 32 8  1
+can t lasterr    1300 40 8  1
+can t InvStat    1300 48 8  1
+can t GearFB     1300 56 8  1
 
 save

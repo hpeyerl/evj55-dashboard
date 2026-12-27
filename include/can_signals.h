@@ -42,6 +42,15 @@
 // CAN IDs TBD — add via oic and update these
 #define CAN_ID_CRUISE           0x512   // VCU3: cruisespeed@0/16 + cruisestt@16/8
 
+// ZombieVerter VCU5 (trip recorder extras, zombie_can_map.txt):
+//  torque@0/16(s) INVudc@16/16/g10 TorqDerate@32/8 lasterr@40/8
+//  InvStat@48/8 GearFB@56/8
+#define CAN_ID_VCU5             0x514
+
+// PolyBMS SimpBMS cell summary (Zombie's SimpBMS format): min/max cell mV
+// @0/16 @16/16, min/max temp K @32/16 @48/16 (C = K - 273)
+#define CAN_ID_BMS_CELLS        0x373
+
 // chassis_ecu IMU, 25 Hz (evj55/firmware/chassis_ecu/SPEC.md): ax@0/16 ay@16/16
 // mg (s, +fwd / +left), yaw@32/16 0.1 deg/s (s, +left), flags@48/8, counter@56/8
 #define CAN_ID_IMU              0x532

@@ -39,6 +39,7 @@ add_executable(dashboard
   src/bms_sdo.c
   src/http_api.c
   src/sim.c
+  src/trip_log.c
   ${REPO}/src/dashboard_ui.cpp
   ${REPO}/src/ui_bms.cpp
   ${REPO}/src/ui_comb.cpp

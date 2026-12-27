@@ -12,6 +12,7 @@
 #include "can_parser.h"
 #include "dashboard_ui.h"
 #include "cJSON.h"
+#include "trip_log.h"
 
 #include <pthread.h>
 #include <sys/time.h>
@@ -25,6 +26,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <netinet/in.h>
 
 static void send_resp(int fd, const char *status, const char *ctype, const char *body)
@@ -98,6 +100,7 @@ static void handle_nav(int fd, const char *path)
 
 volatile float http_sim_soc = NAN;
 volatile float http_sim_kw  = NAN;
+volatile int   http_sim_opmode = -1;
 
 // Set *v from "key=N" in the query; "key=auto" clears it back to NAN.
 static void sim_param(const char *path, const char *key, volatile float *v)
@@ -114,16 +117,65 @@ static void sim_fmt(char *buf, size_t len, float v)
     else          snprintf(buf, len, "%g", v);
 }
 
-// GET /api/sim?soc=N&kw=N - pin the SIM SoC % / power kW; "auto" resumes the sweep.
+// GET /api/sim?soc=N&kw=N&opmode=N - pin SIM SoC % / power kW / Zombie
+// opmode; "auto" returns each to the simulated value.
 static void handle_sim(int fd, const char *path)
 {
-    char soc[16], kw[16], body[64];
+    char soc[16], kw[16], body[96];
+    const char *q;
     sim_param(path, "soc=", &http_sim_soc);
     sim_param(path, "kw=",  &http_sim_kw);
+    if ((q = strstr(path, "opmode=")) != NULL)
+        http_sim_opmode = strncasecmp(q + 7, "auto", 4) ? atoi(q + 7) : -1;
     sim_fmt(soc, sizeof soc, http_sim_soc);
     sim_fmt(kw,  sizeof kw,  http_sim_kw);
-    snprintf(body, sizeof body, "{\"soc\":%s,\"kw\":%s}", soc, kw);
+    snprintf(body, sizeof body, "{\"soc\":%s,\"kw\":%s,\"opmode\":%d}",
+             soc, kw, http_sim_opmode);
     send_resp(fd, "200 OK", "application/json", body);
+}
+
+// GET /api/trips - recorded trips, newest first.
+// GET /api/trips/NAME - one trip as CSV (a trip still recording is sent as
+// far as it has been written).
+static void handle_trips(int fd, const char *path)
+{
+    char hdr[256], buf[8192], fpath[512];
+    const char *name, *dir;
+    struct stat st;
+    char *json;
+    off_t left;
+    ssize_t n;
+    int f, hn;
+
+    if ((dir = trip_log_dir()) == NULL) {
+        send_resp(fd, "404 Not Found", "application/json",
+                  "{\"ok\":false,\"err\":\"recorder off\"}");
+        return;
+    }
+    if (strncmp(path, "/api/trips/", 11) != 0) {
+        json = trip_log_list_json();
+        send_resp(fd, json ? "200 OK" : "500 Internal Server Error",
+                  "application/json", json ? json : "[]");
+        free(json);
+        return;
+    }
+    name = path + 11;
+    snprintf(fpath, sizeof fpath, "%s/%s", dir, name);
+    if (!trip_log_name_ok(name) || (f = open(fpath, O_RDONLY)) < 0) {
+        send_resp(fd, "404 Not Found", "text/plain", "no such trip\n");
+        return;
+    }
+    fstat(f, &st);
+    hn = snprintf(hdr, sizeof hdr,
+        "HTTP/1.1 200 OK\r\nContent-Type: text/csv\r\nContent-Length: %lld\r\n"
+        "Content-Disposition: attachment; filename=\"%s\"\r\n"
+        "Connection: close\r\n\r\n", (long long)st.st_size, name);
+    if (write(fd, hdr, (size_t)hn) < 0) { close(f); return; }
+    for (left = st.st_size; left > 0; left -= n) {
+        n = read(f, buf, left < (off_t)sizeof buf ? (size_t)left : sizeof buf);
+        if (n <= 0 || write(fd, buf, (size_t)n) != n) break;
+    }
+    close(f);
 }
 
 static int parse_screen_q(const char *path, dash_screen_t *out)
@@ -251,12 +303,14 @@ static void *server_thread(void *arg)
             else if (!strncmp(path, "/api/screenshot", 15)) handle_screenshot(c, path);
             else if (!strncmp(path, "/api/nav",         8)) handle_nav(c, path);
             else if (!strncmp(path, "/api/sim",         8)) handle_sim(c, path);
+            else if (!strncmp(path, "/api/trips",      10)) handle_trips(c, path);
             else send_resp(c, "200 OK", "text/plain",
                     "EV Dashboard API\n"
                     "  GET /api/status                   live values (JSON)\n"
                     "  GET /api/nav?screen=NAME          home|settings|status|vcu|bms\n"
                     "  GET /api/screenshot[?screen=NAME] framebuffer as BMP\n"
-                    "  GET /api/sim?soc=N&kw=N           pin SIM values (N|auto)\n");
+                    "  GET /api/sim?soc=N&kw=N&opmode=N  pin SIM values (N|auto)\n"
+                    "  GET /api/trips[/NAME]             recorded trips / one as CSV\n");
         }
         close(c);
     }

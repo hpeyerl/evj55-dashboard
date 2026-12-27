@@ -38,6 +38,7 @@
 #include "gear_shifter.h"    // gear_shifter_current()
 #include "bms_sdo.h"         // bms_sdo_start(), bms_sdo_poll()
 #include "sim.h"
+#include "trip_log.h"
 #include "http_api.h"        // http_api_start()
 
 // Auto-detect the touchscreen's evdev node by scanning input device names.
@@ -239,6 +240,11 @@ int main(int argc, char **argv)
     // process starts — a boot race), keep retrying ~1 Hz and switch over the instant
     // it appears, instead of being stuck for the whole session.
     uint32_t can_retry_t0 = millis_cb();
+    // Trip recorder: CSV per trip on the SD card (off if the dir is missing).
+    {
+        const char *trip_dir = getenv("TRIP_DIR");
+        trip_log_start(trip_dir ? trip_dir : "/mnt/sd/trips");
+    }
     // PolyBMS answers SDO on the same bus as the Zombie (truck CAN1).
     if (!sim_enabled && bms_sdo_start(can_iface) != 0)
         fprintf(stderr, "bms: SDO reader did not start\n");
@@ -317,6 +323,7 @@ int main(int argc, char **argv)
         } else if (sim_enabled) {
             sim_step(millis_cb());
         }
+        trip_log_poll(millis_cb());
 
         // VSS overrides CAN speed when the sensor is active (pulses present)
         if (!sim_enabled) {

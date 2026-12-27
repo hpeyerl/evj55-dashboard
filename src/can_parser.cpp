@@ -165,6 +165,24 @@ void parse_can_frame(uint32_t id, const uint8_t *data, uint32_t now_ms)
         g_dash.last_ms_cruise = now_ms;
         break;
 
+    case CAN_ID_VCU5:                               // 0x514 recorder extras
+        g_dash.vcu_torque  = (int16_t) extract_le(data,  0, 16);
+        g_dash.vcu_inv_udc = (uint16_t)extract_le(data, 16, 16) / 10.0f;
+        g_dash.vcu_derate  = (uint8_t) extract_le(data, 32,  8);
+        g_dash.vcu_lasterr = (uint8_t) extract_le(data, 40,  8);
+        g_dash.vcu_invstat = (uint8_t) extract_le(data, 48,  8);
+        g_dash.vcu_gearfb  = (uint8_t) extract_le(data, 56,  8);
+        g_dash.last_ms_0x514 = now_ms;
+        break;
+
+    case CAN_ID_BMS_CELLS:                          // 0x373 PolyBMS cells
+        g_dash.bms_cell_min_v = (uint16_t)extract_le(data,  0, 16) / 1000.0f;
+        g_dash.bms_cell_max_v = (uint16_t)extract_le(data, 16, 16) / 1000.0f;
+        g_dash.bms_temp_min_c = (int)(uint16_t)extract_le(data, 32, 16) - 273;
+        g_dash.bms_temp_max_c = (int)(uint16_t)extract_le(data, 48, 16) - 273;
+        g_dash.last_ms_0x373 = now_ms;
+        break;
+
     case CAN_ID_IMU:                                // 0x532 chassis_ecu IMU
         g_dash.imu_ax_g    = (int16_t)extract_le(data,  0, 16) / 1000.0f;
         g_dash.imu_ay_g    = (int16_t)extract_le(data, 16, 16) / 1000.0f;

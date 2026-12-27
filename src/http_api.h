@@ -12,13 +12,14 @@ extern "C" {
 // Start a background HTTP server thread on the given TCP port.
 //   GET /api/status          -> live g_dash values (JSON)
 //   GET /api/nav?screen=NAME  -> home|settings|status|vcu|bms
-//   GET /api/sim?soc=N&kw=N   -> pin SIM values (N or "auto")
+//   GET /api/sim?soc=N&kw=N&opmode=N -> pin SIM values (N or "auto")
 void http_api_start(int port);
 
 // SIM values pinned by GET /api/sim?soc=N&kw=N (DASH_SIM mode only).
 // NAN = follow the sine sweep ("auto").
 extern volatile float http_sim_soc;
 extern volatile float http_sim_kw;
+extern volatile int   http_sim_opmode;  // -1 = auto (Run)
 
 #ifdef __cplusplus
 }

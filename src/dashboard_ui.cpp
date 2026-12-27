@@ -932,7 +932,7 @@ void dashboard_ui_update(const DashData *d)
              DIST_TO_DISPLAY(d->range_dist), UNITS_DIST_LABEL);
     lv_label_set_text(s_lbl_range, buf);
 
-    // ── G meter + 0-100 timer ─────────────────────────────────────────────
+    // -- G meter + 0-100 timer --
     {
         uint32_t pf_ms = (uint32_t)(esp_timer_get_time() / 1000);
         ui_gmeter_update(d->imu_ax_g, d->imu_ay_g, d->last_ms_0x532, pf_ms);

@@ -57,6 +57,13 @@ typedef struct {
     int8_t  vcu_range;     // Lexus Gear hi/lo (param 27): 0=Low 1=High; -1=unknown
     uint8_t vcu_brake;     // din_brake (2037): 1=brake pressed (0x511 byte7)
     uint8_t vcu_park;      // din_12Vgp (2071): 1=park pawl engaged (0x512 byte3)
+    int16_t vcu_torque;    // inverter torque demand, dig (2018)
+    float   vcu_inv_udc;   // inverter-side DC volts (2010)
+    uint8_t vcu_derate;    // TorqDerate LIMITREASON bitmask (2102)
+    uint8_t vcu_lasterr;   // lasterr (2004)
+    uint8_t vcu_invstat;   // InvStat: inverter comms on (2046)
+    uint8_t vcu_gearfb;    // GearFB: 0=Low 1=High engaged (2047)
+    uint32_t last_ms_0x514;
     float   can_load_pct;  // CAN bus utilization %, computed on the host
     uint32_t last_ms_0x510;
     uint32_t last_ms_0x511;
@@ -65,6 +72,13 @@ typedef struct {
     uint8_t cruise_state;  // CRUISE_CC_* bitmask from cruisestt
     float   cruise_kph;    // target speed in kph (converted from cruisespeed RPM)
     uint32_t last_ms_cruise;
+
+    // PolyBMS cell summary (0x373)
+    float   bms_cell_min_v;
+    float   bms_cell_max_v;
+    float   bms_temp_min_c;
+    float   bms_temp_max_c;
+    uint32_t last_ms_0x373;
 
     // chassis_ecu IMU (0x532), vehicle frame
     float   imu_ax_g;      // + = accelerating

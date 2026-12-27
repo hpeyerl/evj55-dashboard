@@ -104,7 +104,26 @@ sim_step(uint32_t now)
 	g_dash.gear = 3;
 	g_dash.odo_total_miles = 12345.0f;
 	g_dash.trip_miles = 42.0f;
-	g_dash.vcu_opmode = 1;	/* Run, so the temps aren't greyed */
+	/* Run (temps not greyed) unless /api/sim pins it, e.g. 0 to end a trip */
+	g_dash.vcu_opmode = http_sim_opmode >= 0 ? (uint8_t)http_sim_opmode : 1;
+	g_dash.last_ms_0x510 = now;	/* the trip recorder keys on 0x510 */
+	g_dash.vcu_rpm = (int16_t)(v * MS_TO_MPH / 0.0085f);
+	g_dash.vcu_dir = 1;
+	g_dash.vcu_potnom = phase == PH_LAUNCH ? 100.0f : phase == PH_SLALOM ?
+	    25.0f : 0.0f;
+	g_dash.vcu_brake = phase == PH_BRAKE;
+	g_dash.vcu_torque = (int16_t)(g_dash.vcu_potnom * 30.0f);
+	g_dash.vcu_udc = g_dash.pack_volts - g_dash.pack_amps * 0.05f;
+	g_dash.vcu_inv_udc = g_dash.vcu_udc - 1.5f;
+	g_dash.vcu_idc = -g_dash.pack_amps;	/* Zombie: - = discharging */
+	g_dash.vcu_range = 1;
+	g_dash.vcu_gearfb = 1;
+	g_dash.vcu_invstat = 1;
+	g_dash.bms_cell_min_v = 3.40f + g_dash.soc_pct * 0.007f -
+	    g_dash.pack_amps * 0.0004f;
+	g_dash.bms_cell_max_v = g_dash.bms_cell_min_v + 0.03f;
+	g_dash.bms_temp_min_c = 18.0f;
+	g_dash.bms_temp_max_c = 22.0f;
 	g_dash.imu_ax_g = ax;
 	g_dash.imu_ay_g = ay;
 	g_dash.imu_yaw_dps = v > 0.5f ? ay * G / v * 57.3f : 0.0f;
