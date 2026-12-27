@@ -40,10 +40,62 @@ wiring, pin map and OTA flashing. A read-only snapshot also lives under
   fbdev (not DRM) so LVGL can do the software rotation the portrait-mounted panel needs.
 - **Target:** Raspberry Pi 5 today; **Radxa CM3 (RK3566) on a CM4 IO board** as the
   production compute (paired with a custom vehicle-interface HAT).
-- **Live data:** vehicle CAN via **SocketCAN** (`can0`) — ZombieVerter VCU frames
-  (`zombie_can_map.txt` / `.json`); pack summary and per-module cells read from PolyBMS over CAN SDO (node 5, same bus as the Zombie).
-- **HTTP API** on `:8080` — JSON data + PNG screenshot endpoints.
+- **Live data:** vehicle CAN via **SocketCAN** (`can0`):
+  - ZombieVerter VCU frames 0x510-0x514 (`zombie_can_map.txt`)
+  - PolyBMS SimpBMS frames 0x355 / 0x356 / 0x373, plus pack detail and per-module cells over CAN SDO (node 5)
+  - chassis_ecu IMU 0x532 (layout: `evj55/firmware/chassis_ecu/SPEC.md`)
+  - M5Dial shifter 0x300 / 0x301 / 0x312
+- **Home screen:**
+  - SoC and power arcs: shaded ticks, SoC blue to white (red below 21%), drive orange / regen green, glowing needle
+  - speed, SoC and kW readouts
+  - G meter (friction circle, trail, peak hold; long-press clears)
+  - 0-100 km/h timer (arms when stopped, keeps the best run; long-press clears)
+- **Trip recorder** (below).
+- **HTTP API** on `:8080` (below).
 - Touch via **evdev** (GT911 auto-detected).
+
+## HTTP API (`:8080`)
+
+| Endpoint | What |
+|----------|------|
+| `GET /api/status` | Live values (JSON) |
+| `GET /api/nav?screen=NAME` | Switch screen: `home`, `settings`, `status`/`vcu`, `bms` |
+| `GET /api/screenshot[?screen=NAME]` | Framebuffer as BMP (landscape) |
+| `GET /api/sim?soc=N&kw=N&opmode=N` | SIM mode only: hold a value, or `auto` to release it |
+| `GET /api/trips` | Recorded trips, newest first (JSON) |
+| `GET /api/trips/NAME` | One trip as CSV |
+
+## SIM mode
+
+`DASH_SIM=1` ignores CAN and plays a repeating drive (`src/sim.c`): stopped,
+full-throttle launch past 100 km/h, slalom, hard stop. Speed, power, G and the
+recorder columns follow it; SoC and temperatures sweep. On the CM3, until the next
+reboot:
+
+```sh
+sudo mkdir -p /run/systemd/system/dashboard.service.d
+printf '[Service]\nEnvironment=DASH_SIM=1\n' | \
+    sudo tee /run/systemd/system/dashboard.service.d/sim.conf
+sudo systemctl daemon-reload && sudo systemctl restart dashboard
+```
+
+## Trip recorder
+
+- **Trips:** a trip opens when the Zombie reports Run or Precharge and closes 10 s after it stops (or after 0x510 goes silent).
+- **Files:** one row of decoded values every 100 ms (the Zombie CAN map rate), written to `/mnt/sd/trips/trip-YYYYmmdd-HHMMSS.csv`.
+- **Columns:**
+  - speed, rpm, direction, opmode
+  - throttle, brake, torque, kW
+  - DC bus and inverter volts, amps
+  - SoC, cell min/max V and T
+  - motor / inverter / aux temps, 12 V
+  - range, gear feedback, derate reason, last error, inverter status
+  - IMU G and yaw
+- **Retention:** files older than 30 days are deleted, and the oldest go beyond 8 GB.
+- **SD card:** ext4, label `TRIPS`. Format with `cm3/sd-format.sh`, mount with `cm3/install-sd.sh` (the playbook runs it).
+  - It mounts **read-only** with `nofail`, and fsck runs at boot.
+  - The recorder remounts it read-write only while a trip is open, so a power cut while parked can't touch it.
+- **Off switch:** the recorder is off if `/mnt/sd/trips` is missing. `TRIP_DIR=/path` records elsewhere, without remounting.
 
 ## Why fbdev (not DRM)
 
@@ -94,10 +146,10 @@ multiarch sysroot notes (and the M-A:same pocket-matching gotcha).
 
 | Path | What |
 |------|------|
-| `src/` | Shared UI (`dashboard_ui.cpp`, `ui_bms.cpp`) + CAN parser + Linux app entry (`main_linux`, `stubs`, `bms_sdo`, `http_api`) |
+| `src/` | Shared UI (`dashboard_ui.cpp`; `ui_comb` = SoC/power arcs, `ui_perf` = G meter + 0-100 timer, `ui_bms`) + CAN parser + Linux app (`main_linux`, `stubs`, `bms_sdo`, `http_api`, `sim`, `trip_log`) |
 | `include/` | Shared headers |
 | `compat/` | ESP-IDF API shims for the Linux build (`esp_err.h`, `esp_timer.h`, …) |
-| `cm3/` | Radxa CM3 provisioning — device-tree overlays, systemd units, `target/` filesystem mirror |
+| `cm3/` | Radxa CM3 provisioning — device-tree overlays, systemd units, `target/` filesystem mirror, `deploy.sh`, truck Wi-Fi and SD card installers |
 | `deploy/` | Appliance boot setup (systemd service, Plymouth splash) |
 | `cmake/` | Cross-compile toolchain (aarch64) |
 | `docs/` | Datasheets, schematics |
