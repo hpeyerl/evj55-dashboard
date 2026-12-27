@@ -10,8 +10,10 @@
 //  sit with it; long-press clears the peaks.
 //
 //  Timer: arms when stopped, starts on the first movement and stops at
-//  100 km/h, both moments interpolated between speed samples. Keeps the
-//  best run; long-press clears it.
+//  100 km/h, both moments interpolated between speed samples. It keeps
+//  running to a quarter mile (402.3 m, distance integrated from speed) for
+//  the elapsed time and trap speed. Keeps the best of each; long-press
+//  clears them.
 // =============================================================
 #include "dashboard_ui_priv.h"
 #include <math.h>
@@ -26,6 +28,7 @@
 #define LT_STOP_KMH	0.5f
 #define LT_START_KMH	1.0f
 #define LT_END_KMH	100.0f
+#define LT_QTR_M	402.336f
 #define LT_ARM_MS	500
 #define LT_MAX_MS	60000
 
@@ -241,11 +244,14 @@ ui_gmeter_update(float ax, float ay, uint32_t last_ms, uint32_t now)
 enum { LT_IDLE, LT_ARMED, LT_RUN, LT_DONE };
 
 static struct {
-	lv_obj_t	*lbl_time, *lbl_state, *lbl_best, *bar;
+	lv_obj_t	*lbl_time, *lbl_state, *lbl_best, *lbl_qtr, *bar;
 	int		 st;
 	uint32_t	 stop_since;
 	float		 t0;		/* run start, ms (interpolated) */
-	float		 best;		/* s, 0 = none */
+	float		 best;		/* 0-100 s, 0 = none */
+	float		 best_q;	/* 1/4 mi s, 0 = none */
+	bool		 got100, gotq;	/* this run */
+	float		 dist;		/* m since start */
 	float		 prev_kmh;
 	uint32_t	 prev_ms;
 } lt;
@@ -273,12 +279,16 @@ lt_show_state(const char *s, lv_color_t c)
 static void
 lt_show_best(void)
 {
-	char buf[32];
+	char buf[48], q[16];
 
-	if (lt.best > 0.0f)
-		snprintf(buf, sizeof(buf), "BEST %.2f s", lt.best);
+	if (lt.best_q > 0.0f)
+		snprintf(q, sizeof(q), "%.2f", lt.best_q);
 	else
-		snprintf(buf, sizeof(buf), "BEST --");
+		snprintf(q, sizeof(q), "--");
+	if (lt.best > 0.0f)
+		snprintf(buf, sizeof(buf), "BEST %.2f s   1/4 %s", lt.best, q);
+	else
+		snprintf(buf, sizeof(buf), "BEST --   1/4 %s", q);
 	lv_label_set_text(lt.lbl_best, buf);
 }
 
@@ -287,7 +297,7 @@ lt_reset_cb(lv_event_t *e)
 {
 
 	(void)e;
-	lt.best = 0.0f;
+	lt.best = lt.best_q = 0.0f;
 	lt_show_best();
 }
 
@@ -299,7 +309,7 @@ ui_launch_create(lv_obj_t *parent, int32_t x, int32_t y, int32_t w)
 	box = lv_obj_create(parent);
 	lv_obj_remove_style_all(box);
 	lv_obj_set_pos(box, x, y);
-	lv_obj_set_size(box, w, 170);
+	lv_obj_set_size(box, w, 172);
 	lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
 	lv_obj_add_event_cb(box, lt_reset_cb, LV_EVENT_LONG_PRESSED, NULL);
 
@@ -332,10 +342,16 @@ ui_launch_create(lv_obj_t *parent, int32_t x, int32_t y, int32_t w)
 	lv_obj_set_style_bg_grad_dir(lt.bar, LV_GRAD_DIR_HOR,
 	    LV_PART_INDICATOR);
 
+	lt.lbl_qtr = lv_label_create(box);
+	lv_obj_set_style_text_color(lt.lbl_qtr, CLR_WHITE, 0);
+	lv_obj_set_style_text_font(lt.lbl_qtr, &lv_font_montserrat_18, 0);
+	lv_obj_set_pos(lt.lbl_qtr, 0, 112);
+	lv_label_set_text(lt.lbl_qtr, "1/4 mi --");
+
 	lt.lbl_best = lv_label_create(box);
 	lv_obj_set_style_text_color(lt.lbl_best, CLR_TEXT_BRIGHT, 0);
-	lv_obj_set_style_text_font(lt.lbl_best, &lv_font_montserrat_18, 0);
-	lv_obj_set_pos(lt.lbl_best, 0, 114);
+	lv_obj_set_style_text_font(lt.lbl_best, &lv_font_montserrat_14, 0);
+	lv_obj_set_pos(lt.lbl_best, 0, 146);
 
 	lt_show_state("WAIT", CLR_TEXT_MID);
 	lt_show_best();
@@ -344,8 +360,8 @@ ui_launch_create(lv_obj_t *parent, int32_t x, int32_t y, int32_t w)
 void
 ui_launch_update(float kmh, uint32_t now)
 {
-	char buf[32];
-	float t1, el;
+	char buf[48];
+	float t1, el, dd, f;
 
 	if (lt.lbl_time == NULL)
 		return;
@@ -367,28 +383,61 @@ ui_launch_update(float kmh, uint32_t now)
 		if (kmh >= LT_START_KMH) {
 			lt.t0 = lt_cross(LT_START_KMH, kmh, now);
 			lt.st = LT_RUN;
+			lt.got100 = lt.gotq = false;
+			lt.dist = 0.0f;
 			lt_show_state("GO", CLR_GLOW);
+			lv_label_set_text(lt.lbl_qtr, "1/4 mi --");
 		}
 		break;
 	case LT_RUN:
 		el = (now - lt.t0) / 1000.0f;
-		if (kmh >= LT_END_KMH) {
+		dd = (lt.prev_kmh + kmh) / 2.0f / 3.6f *
+		    (now - lt.prev_ms) / 1000.0f;
+		if (!lt.got100 && kmh >= LT_END_KMH) {
 			t1 = lt_cross(LT_END_KMH, kmh, now);
-			el = (t1 - lt.t0) / 1000.0f;
-			if (lt.best == 0.0f || el < lt.best) {
-				lt.best = el;
-				lt_show_best();
-			}
+			lt.got100 = true;
+			if (lt.best == 0.0f || (t1 - lt.t0) / 1000.0f < lt.best)
+				lt.best = (t1 - lt.t0) / 1000.0f;
+			lt_show_best();
+			snprintf(buf, sizeof(buf), "%.2f s",
+			    (t1 - lt.t0) / 1000.0f);
+			lv_label_set_text(lt.lbl_time, buf);
+			lv_bar_set_value(lt.bar, (int32_t)LT_END_KMH,
+			    LV_ANIM_OFF);
+		}
+		if (!lt.gotq && dd > 0.0f && lt.dist + dd >= LT_QTR_M) {
+			f = (LT_QTR_M - lt.dist) / dd;
+			t1 = lt.prev_ms + f * (float)(now - lt.prev_ms);
+			lt.gotq = true;
+			if (lt.best_q == 0.0f || (t1 - lt.t0) / 1000.0f < lt.best_q)
+				lt.best_q = (t1 - lt.t0) / 1000.0f;
+			lt_show_best();
+			snprintf(buf, sizeof(buf), "1/4 mi %.2f s @ %.0f km/h",
+			    (t1 - lt.t0) / 1000.0f,
+			    lt.prev_kmh + f * (kmh - lt.prev_kmh));
+			lv_label_set_text(lt.lbl_qtr, buf);
+		}
+		lt.dist += dd;
+		if (lt.got100 && lt.gotq) {
 			lt.st = LT_DONE;
 			lt_show_state("DONE", CLR_TEXT_BRIGHT);
 		} else if (kmh < LT_STOP_KMH || el * 1000.0f > LT_MAX_MS) {
 			lt.st = LT_IDLE;
-			lt_show_state("ABORT", CLR_RED);
+			lt_show_state(lt.got100 ? "DONE" : "ABORT",
+			    lt.got100 ? CLR_TEXT_BRIGHT : CLR_RED);
+		} else {
+			if (!lt.got100) {
+				snprintf(buf, sizeof(buf), "%.2f s", el);
+				lv_label_set_text(lt.lbl_time, buf);
+				lv_bar_set_value(lt.bar,
+				    (int32_t)fminf(kmh, LT_END_KMH), LV_ANIM_OFF);
+			}
+			if (!lt.gotq) {
+				snprintf(buf, sizeof(buf), "1/4 mi %.2f s  %.0f m",
+				    el, lt.dist);
+				lv_label_set_text(lt.lbl_qtr, buf);
+			}
 		}
-		snprintf(buf, sizeof(buf), "%.2f s", el);
-		lv_label_set_text(lt.lbl_time, buf);
-		lv_bar_set_value(lt.bar, (int32_t)fminf(kmh, LT_END_KMH),
-		    LV_ANIM_OFF);
 		break;
 	}
 	lt.prev_kmh = kmh;

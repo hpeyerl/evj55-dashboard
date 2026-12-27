@@ -49,7 +49,7 @@ wiring, pin map and OTA flashing. A read-only snapshot also lives under
   - SoC and power arcs: shaded ticks, SoC blue to white (red below 21%), drive orange / regen green, glowing needle
   - speed, SoC and kW readouts
   - G meter (friction circle, trail, peak hold; long-press clears)
-  - 0-100 km/h timer (arms when stopped, keeps the best run; long-press clears)
+  - 0-100 km/h and quarter-mile timer (arms when stopped; 1/4 mi elapsed time + trap speed, distance integrated from speed; keeps the best of each; long-press clears)
 - **Trip recorder** (below).
 - **HTTP API** on `:8080` (below).
 - Touch via **evdev** (GT911 auto-detected).
