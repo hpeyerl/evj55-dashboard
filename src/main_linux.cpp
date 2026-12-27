@@ -241,9 +241,14 @@ int main(int argc, char **argv)
     // it appears, instead of being stuck for the whole session.
     uint32_t can_retry_t0 = millis_cb();
     // Trip recorder: CSV per trip on the SD card (off if the dir is missing).
+    // The card is mounted ro (cm3/install-sd.sh); the recorder flips it rw
+    // only while a trip is open. TRIP_DIR overrides, without remounting.
     {
         const char *trip_dir = getenv("TRIP_DIR");
-        trip_log_start(trip_dir ? trip_dir : "/mnt/sd/trips");
+        if (trip_dir)
+            trip_log_start(trip_dir, NULL);
+        else
+            trip_log_start("/mnt/sd/trips", "/mnt/sd");
     }
     // PolyBMS answers SDO on the same bus as the Zombie (truck CAN1).
     if (!sim_enabled && bms_sdo_start(can_iface) != 0)

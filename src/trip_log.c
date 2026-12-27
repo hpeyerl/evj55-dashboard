@@ -11,6 +11,9 @@
  * the file, so SD latency never reaches the render loop. Rows are synced
  * about once a second, so a power cut loses about a second.
  *
+ * With a mount point given, the card stays read-only except while a trip
+ * is open, so a power cut while parked can't touch it.
+ *
  * Files are <dir>/trip-YYYYmmdd-HHMMSS.csv. When a trip opens, files
  * older than 30 days are deleted (skipped while the clock is unset), then
  * the oldest go until the total fits the size cap.
@@ -22,6 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mount.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -54,6 +58,7 @@ static const char header[] =
     "lasterr,invstat,ax_g,ay_g,yaw_dps\n";
 
 static char		 s_dir[256];
+static char		 s_mnt[256];	/* "" = don't remount */
 static bool		 s_enabled;
 static pthread_mutex_t	 s_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t	 s_cond = PTHREAD_COND_INITIALIZER;
@@ -176,6 +181,20 @@ expire(void)
 	free(v);
 }
 
+/* Remount s_mnt read-write (rw) or read-only. */
+static void
+remount(bool rw)
+{
+	unsigned long fl;
+
+	if (s_mnt[0] == '\0')
+		return;
+	fl = MS_REMOUNT | MS_NOATIME | (rw ? 0 : MS_RDONLY);
+	if (mount(NULL, s_mnt, NULL, fl, NULL) != 0)
+		fprintf(stderr, "trip: remount %s %s: %s\n", s_mnt,
+		    rw ? "rw" : "ro", strerror(errno));
+}
+
 static void *
 writer(void *arg)
 {
@@ -199,6 +218,7 @@ writer(void *arg)
 		case Q_OPEN:
 			if (f != NULL)
 				fclose(f);
+			remount(true);
 			expire();
 			snprintf(path, sizeof(path), "%s/%.63s", s_dir, e.text);
 			if ((f = fopen(path, "w")) == NULL)
@@ -226,6 +246,7 @@ writer(void *arg)
 			fsync(fileno(f));
 			fclose(f);
 			f = NULL;
+			remount(false);
 			printf("trip: closed after %d rows\n", rows);
 			break;
 		}
@@ -234,7 +255,7 @@ writer(void *arg)
 }
 
 int
-trip_log_start(const char *dir)
+trip_log_start(const char *dir, const char *mnt)
 {
 	struct stat st;
 	pthread_t th;
@@ -244,9 +265,11 @@ trip_log_start(const char *dir)
 		return (-1);
 	}
 	snprintf(s_dir, sizeof(s_dir), "%s", dir);
+	snprintf(s_mnt, sizeof(s_mnt), "%s", mnt ? mnt : "");
 	if (pthread_create(&th, NULL, writer, NULL) != 0)
 		return (-1);
 	pthread_detach(th);
+	remount(false);		/* in case a restart left it rw mid-trip */
 	s_enabled = true;
 	printf("trip: recorder ready in %s\n", s_dir);
 	return (0);
