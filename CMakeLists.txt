@@ -40,11 +40,13 @@ add_executable(dashboard
   src/http_api.c
   ${REPO}/src/dashboard_ui.cpp
   ${REPO}/src/ui_bms.cpp
+  ${REPO}/src/ui_comb.cpp
   ${REPO}/src/can_parser.cpp
   ${REPO}/src/bms_data.c
   ${REPO}/include/cJSON.c
   ${REPO}/src/lv_font_montserrat_72.c
   ${REPO}/src/lv_font_montserrat_110.c
+  ${REPO}/src/lv_font_montserrat_150.c
 )
 
 # DISPLAY_TARGET=2 -> Waveshare 1920x720 layout; SIM_DATA drives the demo.

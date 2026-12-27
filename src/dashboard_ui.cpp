@@ -39,6 +39,7 @@
 
 LV_FONT_DECLARE(lv_font_montserrat_72)
 LV_FONT_DECLARE(lv_font_montserrat_110)
+LV_FONT_DECLARE(lv_font_montserrat_150)
 
 // ── Layout — see dashboard_layout.h (selected by DISPLAY_TARGET) ─────────
 // Layout constants (LEFT_W, RIGHT_W, BOT_H, ARC_R, METER_R etc.)
@@ -65,14 +66,9 @@ static Meter s_pa_meter;
 
 #define SOC_TICKS 100
 #define PWR_TICKS 100
-#define MARK_OVER 12             // white marker overhang past each end of the comb band
-#define MARK_W    6              // white marker width (a touch wider than a tick)
 static lv_obj_t *s_arc_combs   = NULL;   // container for both comb arcs (single fade handle)
-static lv_obj_t *s_soc_tick[SOC_TICKS];  // SOC comb: fills bottom->top
-static lv_obj_t *s_pwr_tick[PWR_TICKS];  // power comb: center-zero, drive up / regen down
-static lv_obj_t *s_soc_mark    = NULL;   // longer white current-level marker (SOC)
-static lv_obj_t *s_pwr_mark    = NULL;   // longer white current-level marker (power)
-static lv_coord_t s_soc_cx, s_soc_cy, s_pwr_cx, s_pwr_cy;  // arc centers (for markers)
+static ui_comb_t *s_soc_comb   = NULL;   // SOC comb: fills bottom->top
+static ui_comb_t *s_pwr_comb   = NULL;   // power comb: center-zero, drive up / regen down
 static lv_obj_t *s_lbl_soc_pct = NULL;
 static lv_obj_t *s_lbl_range   = NULL;
 static lv_obj_t *s_lbl_pwr_val = NULL;
@@ -104,6 +100,23 @@ static lv_obj_t *make_label(lv_obj_t *parent, const char *txt,
     lv_obj_set_style_text_color(l, col, 0);
     lv_obj_set_style_text_font(l, font, 0);
     return l;
+}
+
+// SoC / kW readout: small heading over a large value, both centered on cx.
+// Returns the value label.
+static lv_obj_t *make_readout(lv_obj_t *parent, const char *hdr,
+                              lv_coord_t cx, lv_coord_t y)
+{
+    const lv_coord_t RW = 140;
+    lv_obj_t *h = make_label(parent, hdr, CLR_TEXT_BRIGHT, &lv_font_montserrat_14);
+    lv_obj_set_width(h, RW);
+    lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(h, cx - RW / 2, y);
+    lv_obj_t *v = make_label(parent, "--", CLR_WHITE, &lv_font_montserrat_40);
+    lv_obj_set_width(v, RW);
+    lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(v, cx - RW / 2, y + 18);
+    return v;
 }
 
 static lv_obj_t *make_rect(lv_obj_t *parent,
@@ -234,65 +247,6 @@ static void make_meter(Meter *m, lv_obj_t *parent,
     // Value label
     m->lbl_val = make_label(parent, "--", CLR_GREEN, &lv_font_montserrat_14);
     lv_obj_set_pos(m->lbl_val, cx - 20, cy + 16);
-}
-
-// Angle (deg, CW) of comb tick `i` of `n` along a0..a1 (a1 may exceed 360).
-static float comb_angle(int i, int n, float a0, float a1)
-{
-    float t = (n > 1) ? (float)i / (float)(n - 1) : 0.0f;
-    return a0 + t * (a1 - a0);
-}
-
-// Position a rect `o` (size tw×len) centered at radius r / angle `ang` from
-// (cx,cy), rotated so its long axis is radial. Mirrors the meter-needle
-// transform pattern; reused for both comb ticks and the longer marker.
-static void place_radial(lv_obj_t *o, lv_coord_t cx, lv_coord_t cy, lv_coord_t r,
-                         lv_coord_t len, lv_coord_t tw, float ang)
-{
-    float rad = ang * (float)M_PI / 180.0f;
-    lv_coord_t x = cx + (lv_coord_t)(r * cosf(rad));
-    lv_coord_t y = cy + (lv_coord_t)(r * sinf(rad));
-    lv_obj_set_size(o, tw, len);
-    lv_obj_set_pos(o, x - tw / 2, y - len / 2);
-    lv_obj_set_style_transform_pivot_x(o, tw / 2, 0);
-    lv_obj_set_style_transform_pivot_y(o, len / 2, 0);
-    int a10 = (int)lroundf((ang - 90.0f) * 10.0f);   // 0.1° units, radial
-    a10 %= 3600; if (a10 < 0) a10 += 3600;
-    lv_obj_set_style_transform_angle(o, a10, 0);
-}
-
-// Build `n` radial tick marks along a CW arc a0..a1 (a1 may cross 0°) centered
-// at (cx,cy) radius r. Unlit ticks (CLR_BORDER) form the track; the update loop
-// recolors them. Stored in out[].
-static void make_comb(lv_obj_t *parent, lv_obj_t **out, int n,
-                      lv_coord_t cx, lv_coord_t cy, lv_coord_t r,
-                      lv_coord_t len, lv_coord_t tw, float a0, float a1)
-{
-    for (int i = 0; i < n; i++) {
-        lv_obj_t *tk = lv_obj_create(parent);
-        lv_obj_set_style_border_width(tk, 0, 0);
-        lv_obj_set_style_radius(tk, 1, 0);
-        lv_obj_set_style_bg_opa(tk, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(tk, CLR_BORDER, 0);   // start unlit
-        place_radial(tk, cx, cy, r, len, tw, comb_angle(i, n, a0, a1));
-        lv_obj_clear_flag(tk, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_clear_flag(tk, LV_OBJ_FLAG_SCROLLABLE);
-        out[i] = tk;
-    }
-}
-
-// Create the longer white current-level marker (protrudes past both comb ends).
-static lv_obj_t *make_marker(lv_obj_t *parent)
-{
-    lv_obj_t *m = lv_obj_create(parent);
-    lv_obj_set_style_border_width(m, 0, 0);
-    lv_obj_set_style_radius(m, 1, 0);
-    lv_obj_set_style_bg_opa(m, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(m, CLR_WHITE, 0);
-    lv_obj_add_flag(m, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_clear_flag(m, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_clear_flag(m, LV_OBJ_FLAG_SCROLLABLE);
-    return m;
 }
 
 // Update needle angle for a meter.
@@ -448,20 +402,11 @@ void dashboard_ui_create(lv_display_t *disp)
 
     // SOC comb — radial ticks along the "(" arc. Unlit ticks form the track;
     // update lights ticks bottom->top; a longer white marker rides the level.
-    s_soc_cx = soc_cx; s_soc_cy = soc_cy;
-    make_comb(s_arc_combs, s_soc_tick, SOC_TICKS,
-              soc_cx, soc_cy, ARC_R, ARC_W, 3, ARC_START, ARC_END);
-    s_soc_mark = make_marker(s_arc_combs);
+    s_soc_comb = ui_comb_create(s_arc_combs, soc_cx, soc_cy, ARC_R, ARC_W,
+                                ARC_START, ARC_END, SOC_TICKS, 10);
 
-    // SOC % label — centered inside the bottom of the arc stroke
-    // RANGE label — to the left of the arc at the same height
-    {
-        float a = ARC_START * (float)M_PI / 180.0f;
-        lv_coord_t bx = soc_cx + (lv_coord_t)(ARC_R * cosf(a));
-        lv_coord_t by = soc_cy + (lv_coord_t)(ARC_R * sinf(a));
-        s_lbl_soc_pct = make_label(scr, "0%", CLR_CYAN, &lv_font_montserrat_24);
-        lv_obj_set_pos(s_lbl_soc_pct, bx - 32, by - 116);
-    }
+    // SoC readout inside the bottom of the arc, clear of the needle tip's sweep.
+    s_lbl_soc_pct = make_readout(scr, "SoC", soc_cx - 20, soc_cy + 160);
 
     // ── Center ────────────────────────────────────────────────────────────
     const lv_coord_t CTR_X  = LEFT_W + 30;
@@ -475,12 +420,12 @@ void dashboard_ui_create(lv_display_t *disp)
     lv_obj_clear_flag(ctr, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(ctr, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
 
-    s_lbl_speed = make_label(ctr, "0", CLR_WHITE, &lv_font_montserrat_110);
-    lv_obj_align(s_lbl_speed, LV_ALIGN_CENTER, 0, -40);
+    s_lbl_speed = make_label(ctr, "0", CLR_WHITE, &lv_font_montserrat_150);
+    lv_obj_align(s_lbl_speed, LV_ALIGN_CENTER, 0, -55);
 
     lv_obj_t *unit = make_label(ctr, UNITS_SPEED_LABEL, CLR_TEXT_MID,
                                  &lv_font_montserrat_18);
-    lv_obj_align(unit, LV_ALIGN_CENTER, 0, 8);
+    lv_obj_align(unit, LV_ALIGN_CENTER, 0, 22);
 
     // PRND labels moved to right panel — see below
 
@@ -526,23 +471,11 @@ void dashboard_ui_create(lv_display_t *disp)
     // Power comb — radial ticks along the ")" arc. a0..a0+160 crosses 0° (=360°)
     // at the midpoint, so tick PWR_TICKS/2 is the center/zero: drive lights
     // upward (orange), regen downward (green); a longer white marker rides it.
-    s_pwr_cx = pwr_cx; s_pwr_cy = pwr_cy;
-    make_comb(s_arc_combs, s_pwr_tick, PWR_TICKS,
-              pwr_cx, pwr_cy, ARC_R, ARC_W, 3,
-              PWR_ARC_START, PWR_ARC_START + 160);
-    s_pwr_mark = make_marker(s_arc_combs);
+    s_pwr_comb = ui_comb_create(s_arc_combs, pwr_cx, pwr_cy, ARC_R, ARC_W,
+                                PWR_ARC_START, PWR_ARC_START + 160, PWR_TICKS, 8);
 
-    // Power labels — at the bottom endpoint of the arc (PWR_ARC_END angle)
-    {
-        float a = PWR_ARC_END * (float)M_PI / 180.0f;
-        lv_coord_t bx = pwr_cx + (lv_coord_t)(ARC_R * cosf(a));
-        lv_coord_t by = pwr_cy + (lv_coord_t)(ARC_R * sinf(a));
-        s_lbl_pwr_val = make_label(scr, "+0", CLR_CYAN, &lv_font_montserrat_24);
-        lv_obj_set_pos(s_lbl_pwr_val, bx - 32, by - 116);
-        lv_obj_t *kw_hdr = make_label(scr, "kW", CLR_TEXT_DIM,
-                                       &lv_font_montserrat_10);
-        lv_obj_set_pos(kw_hdr, bx - 5, by - 130);
-    }
+    // kW readout, mirror of the SoC one.
+    s_lbl_pwr_val = make_readout(scr, "kW", pwr_cx + 20, pwr_cy + 160);
 
     // ── Right panel ───────────────────────────────────────────────────────
     lv_obj_t *right = lv_obj_create(scr);
@@ -973,29 +906,21 @@ void dashboard_ui_update(const DashData *d)
     // ── SOC arc ───────────────────────────────────────────────────────────
     // Arc sweeps from ARC_START(120°) to ARC_END(240°) = 120° total.
     // Fill from start(120°) upward: 0%=empty, 100%=full 120° sweep.
-    static lv_color_t last_soc_col = {0};
-    static int        last_soc_lit = -1;
+    // Lit ticks ramp deep blue -> near white along the whole arc; below 21%
+    // the fill goes red. The white needle rides the top of the fill.
     float soc_f = d->soc_pct / 100.0f;
     if (soc_f < 0.0f) soc_f = 0.0f; if (soc_f > 1.0f) soc_f = 1.0f;
-    lv_color_t soc_col = soc_f >= 0.50f ? CLR_GREEN :
-                         soc_f >= 0.21f ? CLR_AMBER : CLR_RED;
-    int soc_lit = (int)lroundf(soc_f * SOC_TICKS);
-    if (soc_lit != last_soc_lit ||
-        memcmp(&soc_col, &last_soc_col, sizeof(lv_color_t)) != 0) {
-        for (int i = 0; i < SOC_TICKS; i++)
-            lv_obj_set_style_bg_color(s_soc_tick[i],
-                                      (i < soc_lit) ? soc_col : CLR_BORDER, 0);
-        if (soc_lit > 0) {   // white marker rides the top of the fill
-            place_radial(s_soc_mark, s_soc_cx, s_soc_cy, ARC_R,
-                         ARC_W + 2 * MARK_OVER, MARK_W,
-                         comb_angle(soc_lit - 1, SOC_TICKS, ARC_START, ARC_END));
-            lv_obj_clear_flag(s_soc_mark, LV_OBJ_FLAG_HIDDEN);
-        } else {
-            lv_obj_add_flag(s_soc_mark, LV_OBJ_FLAG_HIDDEN);
-        }
-        lv_obj_set_style_text_color(s_lbl_soc_pct, soc_col, 0);
-        last_soc_lit = soc_lit;
-        last_soc_col = soc_col;
+    int  soc_lit = (int)lroundf(soc_f * SOC_TICKS);
+    bool soc_low = soc_f < 0.21f;
+    ui_comb_set(s_soc_comb, 0, soc_lit, 0, soc_low ? 0 : SOC_TICKS - 1,
+                soc_low ? CLR_RED : lv_color_hex(0x1D4ED8),
+                soc_low ? CLR_RED : lv_color_hex(0xEAF2FF),
+                soc_lit > 0 ? soc_lit - 1 : -1);
+    static int last_soc_low = -1;
+    if ((int)soc_low != last_soc_low) {
+        lv_obj_set_style_text_color(s_lbl_soc_pct,
+                                    soc_low ? CLR_RED : CLR_WHITE, 0);
+        last_soc_low = (int)soc_low;
     }
     snprintf(buf, sizeof(buf), "%d%%", (int)d->soc_pct);
     lv_label_set_text(s_lbl_soc_pct, buf);
@@ -1055,40 +980,28 @@ void dashboard_ui_update(const DashData *d)
     // Zero at arc midpoint (300+60°/2 = 330°... wraps = center at 0°/360°).
     // Drive (+kW): fills upper half from center toward PWR_ARC_END(60°).
     // Regen (-kW): fills lower half from center toward PWR_ARC_START(300°).
-    static lv_color_t last_pwr_col    = {0};
-    static int        last_pwr_signed = -99999;
     float kw      = d->power_kw;
     float kw_frac = fabsf(kw) / PWR_FULL;
     if (kw_frac > 1.0f) kw_frac = 1.0f;
-    lv_color_t pwr_col = kw >= 0.0f ? CLR_ORANGE : CLR_GREEN;
+    lv_color_t pwr_col = kw >= 0.0f ? lv_color_hex(0xFFB866) : lv_color_hex(0x5EF0B0);
 
-    // Comb center (index PWR_HALF) = zero. Drive lights upward (toward top),
-    // regen downward (toward bottom); one white tick marks the current level.
+    // Comb center (index PWR_HALF) = zero. Drive lights upward in a dark ->
+    // pale orange ramp, regen downward in green; the needle marks the level
+    // and sits at center when idle.
     const int PWR_HALF = PWR_TICKS / 2;
-    int pwr_k      = (int)lroundf(kw_frac * PWR_HALF);   // lit ticks this side
-    int pwr_signed = (kw >= 0.0f) ? pwr_k : -pwr_k;      // change-detect key
-    if (pwr_signed != last_pwr_signed ||
-        memcmp(&pwr_col, &last_pwr_col, sizeof(lv_color_t)) != 0) {
-        for (int i = 0; i < PWR_TICKS; i++)
-            lv_obj_set_style_bg_color(s_pwr_tick[i], CLR_BORDER, 0);
-        int mk;
-        if (kw >= 0.0f) {                                // drive: up from center
-            for (int i = 0; i < pwr_k; i++)
-                lv_obj_set_style_bg_color(s_pwr_tick[PWR_HALF - 1 - i], pwr_col, 0);
-            mk = pwr_k > 0 ? PWR_HALF - pwr_k : PWR_HALF - 1;
-        } else {                                         // regen: down from center
-            for (int i = 0; i < pwr_k; i++)
-                lv_obj_set_style_bg_color(s_pwr_tick[PWR_HALF + i], pwr_col, 0);
-            mk = pwr_k > 0 ? PWR_HALF + pwr_k - 1 : PWR_HALF;
-        }
-        // white marker rides the current level (sits at center when idle)
-        place_radial(s_pwr_mark, s_pwr_cx, s_pwr_cy, ARC_R,
-                     ARC_W + 2 * MARK_OVER, MARK_W,
-                     comb_angle(mk, PWR_TICKS, PWR_ARC_START, PWR_ARC_START + 160));
-        lv_obj_clear_flag(s_pwr_mark, LV_OBJ_FLAG_HIDDEN);
+    int pwr_k = (int)lroundf(kw_frac * PWR_HALF);   // lit ticks this side
+    if (kw >= 0.0f)
+        ui_comb_set(s_pwr_comb, PWR_HALF - pwr_k, PWR_HALF, PWR_HALF - 1,
+                    PWR_HALF - 1, lv_color_hex(0xC2410C), lv_color_hex(0xFFE2C2),
+                    pwr_k > 0 ? PWR_HALF - pwr_k : PWR_HALF - 1);
+    else
+        ui_comb_set(s_pwr_comb, PWR_HALF, PWR_HALF + pwr_k, PWR_HALF,
+                    PWR_HALF - 1, lv_color_hex(0x047857), lv_color_hex(0xB7F5D8),
+                    PWR_HALF + pwr_k - 1);
+    static int last_pwr_drive = -1;
+    if ((int)(kw >= 0.0f) != last_pwr_drive) {
         lv_obj_set_style_text_color(s_lbl_pwr_val, pwr_col, 0);
-        last_pwr_signed = pwr_signed;
-        last_pwr_col    = pwr_col;
+        last_pwr_drive = (int)(kw >= 0.0f);
     }
     snprintf(buf, sizeof(buf), "%+d", (int)kw);
     lv_label_set_text(s_lbl_pwr_val, buf);

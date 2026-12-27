@@ -31,6 +31,16 @@
 void prv_add_arrow_nav(lv_obj_t *screen);
 void prv_add_home_button(lv_obj_t *screen);
 
+// Home screen SoC / power arcs (ui_comb.cpp). Ticks 0..n-1 run a0 -> a1
+// (deg CW); lit ticks [lo, hi) ramp c0 -> c1 by distance from tick ramp0
+// over ramp_len ticks; needle = tick index, -1 hides it.
+typedef struct ui_comb ui_comb_t;
+ui_comb_t *ui_comb_create(lv_obj_t *parent, int32_t cx, int32_t cy, int32_t r,
+    int32_t w, float a0, float a1, int n, int majors);
+void ui_comb_set(ui_comb_t *c, int lo, int hi, int ramp0, int ramp_len,
+    lv_color_t c0, lv_color_t c1, int needle);
+lv_color_t ui_comb_color(const ui_comb_t *c, int i);
+
 #ifdef BMS_SCREEN
 // BMS screen (ui_bms.cpp)
 lv_obj_t *ui_bms_screen(void);	// builds the screen on first use
