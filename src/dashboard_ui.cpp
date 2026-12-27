@@ -477,6 +477,10 @@ void dashboard_ui_create(lv_display_t *disp)
     // kW readout, mirror of the SoC one.
     s_lbl_pwr_val = make_readout(scr, "kW", pwr_cx + 20, pwr_cy + 160);
 
+    // G meter with the 0-100 timer under it, in the gap left of the SoC arc.
+    ui_gmeter_create(scr, LEFT_W + 170, 175, 110);
+    ui_launch_create(scr, LEFT_W + 60, 475, 250);
+
     // ── Right panel ───────────────────────────────────────────────────────
     lv_obj_t *right = lv_obj_create(scr);
     lv_obj_set_pos(right, W - RIGHT_W, 0);
@@ -927,6 +931,13 @@ void dashboard_ui_update(const DashData *d)
     snprintf(buf, sizeof(buf), "%.0f %s",
              DIST_TO_DISPLAY(d->range_dist), UNITS_DIST_LABEL);
     lv_label_set_text(s_lbl_range, buf);
+
+    // ── G meter + 0-100 timer ─────────────────────────────────────────────
+    {
+        uint32_t pf_ms = (uint32_t)(esp_timer_get_time() / 1000);
+        ui_gmeter_update(d->imu_ax_g, d->imu_ay_g, d->last_ms_0x532, pf_ms);
+        ui_launch_update(d->speed * 1.60934f, pf_ms);
+    }
 
     // ── Speed ─────────────────────────────────────────────────────────────
     snprintf(buf, sizeof(buf), "%d", (int)SPEED_TO_DISPLAY(d->speed));

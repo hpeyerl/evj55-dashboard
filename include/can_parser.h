@@ -66,6 +66,13 @@ typedef struct {
     float   cruise_kph;    // target speed in kph (converted from cruisespeed RPM)
     uint32_t last_ms_cruise;
 
+    // chassis_ecu IMU (0x532), vehicle frame
+    float   imu_ax_g;      // + = accelerating
+    float   imu_ay_g;      // + = accelerating to the left
+    float   imu_yaw_dps;   // + = turning left
+    uint8_t imu_flags;     // IMU_FLAG_*
+    uint32_t last_ms_0x532;
+
     // Zombieverter confirmed direction: 1=Forward 0=Neutral -1=Reverse
     // Populated when Zombieverter dir CAN mapping is configured.
     // TODO: add oic mapping for Zombieverter dir signal.

@@ -8,7 +8,7 @@
 //  Replaces the ESP-IDF FreeRTOS/TWAI main with:
 //    - DRM/KMS display (the DSI panel is already a DRM device)
 //    - evdev touch (the Goodix GT911 shows up as a Linux input dev)
-//    - the same SIM_DATA sinf() generator the ESP build uses
+//    - DASH_SIM=1: a simulated drive (sim.c) instead of CAN
 //
 //  Usage:
 //    ./dashboard [drm_device] [touch_event_device]
@@ -37,6 +37,7 @@
 #include "vss_reader.h"    // VSS speed reader (GPIO3_D3 pulse -> mph)
 #include "gear_shifter.h"    // gear_shifter_current()
 #include "bms_sdo.h"         // bms_sdo_start(), bms_sdo_poll()
+#include "sim.h"
 #include "http_api.h"        // http_api_start()
 
 // Auto-detect the touchscreen's evdev node by scanning input device names.
@@ -244,7 +245,6 @@ int main(int argc, char **argv)
 
     // g_dash is defined + initialized in can_parser.cpp (dir_confirmed=INT8_MIN);
     // do NOT memset it here. In CAN mode parse_can_frame() fills it from frames.
-    float t = 0.0f;
     uint64_t canload_bits = 0;               // CAN bus-load accumulator
     uint32_t canload_t0   = millis_cb();
     dash_screen_t prev_screen = DASH_SCREEN_HOME;   // for STATUS-entry edge detect
@@ -315,23 +315,7 @@ int main(int argc, char **argv)
                     process_frame(fr);
                 }
         } else if (sim_enabled) {
-            t += 0.05f;
-            g_dash.soc_pct         = isnan(http_sim_soc) ? 50.0f + 45.0f * sinf(t * 0.3f)
-                                                         : http_sim_soc;
-            g_dash.speed           = 60.0f + 50.0f * sinf(t * 0.7f);
-            g_dash.power_kw        = isnan(http_sim_kw) ? 150.0f * sinf(t * 1.1f)
-                                                        : http_sim_kw;
-            g_dash.pack_volts      = 390.0f + 10.0f * sinf(t * 0.2f);
-            g_dash.pack_amps       = g_dash.power_kw * 1000.0f / g_dash.pack_volts;
-            g_dash.inverter_temp_c = 40.0f + 20.0f * sinf(t * 0.15f);
-            g_dash.motor_temp_c    = 60.0f + 30.0f * sinf(t * 0.2f);
-            g_dash.batt_temp_c     = 25.0f + 10.0f * sinf(t * 0.1f);
-            g_dash.aux_volts       = 13.5f + 0.5f * sinf(t * 0.4f);
-            g_dash.range_dist      = g_dash.soc_pct * 2.5f;
-            g_dash.gear            = 3;
-            g_dash.odo_total_miles = 12345.0f;
-            g_dash.trip_miles      = 42.0f;
-            g_dash.vcu_opmode      = 1;   // Run, so the temps aren't greyed
+            sim_step(millis_cb());
         }
 
         // VSS overrides CAN speed when the sensor is active (pulses present)

@@ -38,9 +38,11 @@ add_executable(dashboard
   src/vss_reader.cpp
   src/bms_sdo.c
   src/http_api.c
+  src/sim.c
   ${REPO}/src/dashboard_ui.cpp
   ${REPO}/src/ui_bms.cpp
   ${REPO}/src/ui_comb.cpp
+  ${REPO}/src/ui_perf.cpp
   ${REPO}/src/can_parser.cpp
   ${REPO}/src/bms_data.c
   ${REPO}/include/cJSON.c

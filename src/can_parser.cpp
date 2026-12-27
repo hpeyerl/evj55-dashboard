@@ -165,6 +165,14 @@ void parse_can_frame(uint32_t id, const uint8_t *data, uint32_t now_ms)
         g_dash.last_ms_cruise = now_ms;
         break;
 
+    case CAN_ID_IMU:                                // 0x532 chassis_ecu IMU
+        g_dash.imu_ax_g    = (int16_t)extract_le(data,  0, 16) / 1000.0f;
+        g_dash.imu_ay_g    = (int16_t)extract_le(data, 16, 16) / 1000.0f;
+        g_dash.imu_yaw_dps = (int16_t)extract_le(data, 32, 16) / 10.0f;
+        g_dash.imu_flags   = (uint8_t)extract_le(data, 48,  8);
+        g_dash.last_ms_0x532 = now_ms;
+        break;
+
     default:
         break;
     }

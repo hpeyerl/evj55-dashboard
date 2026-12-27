@@ -42,6 +42,13 @@
 // CAN IDs TBD — add via oic and update these
 #define CAN_ID_CRUISE           0x512   // VCU3: cruisespeed@0/16 + cruisestt@16/8
 
+// chassis_ecu IMU, 25 Hz (evj55/firmware/chassis_ecu/SPEC.md): ax@0/16 ay@16/16
+// mg (s, +fwd / +left), yaw@32/16 0.1 deg/s (s, +left), flags@48/8, counter@56/8
+#define CAN_ID_IMU              0x532
+#define IMU_FLAG_OK             0x01    // IMU data good
+#define IMU_FLAG_CAL            0x02    // level calibration valid
+#define IMU_FLAG_CALRUN         0x04    // calibration running (~2 s)
+
 // -------------------------------------------------------------
 //  Signal layout within each frame
 //  Format: start_bit, length_bits, scale, offset, signed

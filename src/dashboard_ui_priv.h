@@ -41,6 +41,12 @@ void ui_comb_set(ui_comb_t *c, int lo, int hi, int ramp0, int ramp_len,
     lv_color_t c0, lv_color_t c1, int needle);
 lv_color_t ui_comb_color(const ui_comb_t *c, int i);
 
+// Home screen G meter and 0-100 km/h timer (ui_perf.cpp). Times in ms.
+void ui_gmeter_create(lv_obj_t *parent, int32_t cx, int32_t cy, int32_t r);
+void ui_gmeter_update(float ax_g, float ay_g, uint32_t last_ms, uint32_t now_ms);
+void ui_launch_create(lv_obj_t *parent, int32_t x, int32_t y, int32_t w);
+void ui_launch_update(float kmh, uint32_t now_ms);
+
 #ifdef BMS_SCREEN
 // BMS screen (ui_bms.cpp)
 lv_obj_t *ui_bms_screen(void);	// builds the screen on first use
