@@ -15,6 +15,7 @@
 
 #include <pthread.h>
 #include <sys/time.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -93,6 +94,36 @@ static void handle_nav(int fd, const char *path)
         send_resp(fd, "400 Bad Request", "application/json",
                   "{\"ok\":false,\"err\":\"screen=home|settings|status|vcu|bms\"}");
     }
+}
+
+volatile float http_sim_soc = NAN;
+volatile float http_sim_kw  = NAN;
+
+// Set *v from "key=N" in the query; "key=auto" clears it back to NAN.
+static void sim_param(const char *path, const char *key, volatile float *v)
+{
+    const char *q = strstr(path, key);
+    if (!q) return;
+    q += strlen(key);
+    *v = strncasecmp(q, "auto", 4) ? strtof(q, NULL) : NAN;
+}
+
+static void sim_fmt(char *buf, size_t len, float v)
+{
+    if (isnan(v)) snprintf(buf, len, "\"auto\"");
+    else          snprintf(buf, len, "%g", v);
+}
+
+// GET /api/sim?soc=N&kw=N - pin the SIM SoC % / power kW; "auto" resumes the sweep.
+static void handle_sim(int fd, const char *path)
+{
+    char soc[16], kw[16], body[64];
+    sim_param(path, "soc=", &http_sim_soc);
+    sim_param(path, "kw=",  &http_sim_kw);
+    sim_fmt(soc, sizeof soc, http_sim_soc);
+    sim_fmt(kw,  sizeof kw,  http_sim_kw);
+    snprintf(body, sizeof body, "{\"soc\":%s,\"kw\":%s}", soc, kw);
+    send_resp(fd, "200 OK", "application/json", body);
 }
 
 static int parse_screen_q(const char *path, dash_screen_t *out)
@@ -219,11 +250,13 @@ static void *server_thread(void *arg)
             if      (!strncmp(path, "/api/status",     11)) handle_status(c);
             else if (!strncmp(path, "/api/screenshot", 15)) handle_screenshot(c, path);
             else if (!strncmp(path, "/api/nav",         8)) handle_nav(c, path);
+            else if (!strncmp(path, "/api/sim",         8)) handle_sim(c, path);
             else send_resp(c, "200 OK", "text/plain",
                     "EV Dashboard API\n"
                     "  GET /api/status                   live values (JSON)\n"
                     "  GET /api/nav?screen=NAME          home|settings|status|vcu|bms\n"
-                    "  GET /api/screenshot[?screen=NAME] framebuffer as BMP\n");
+                    "  GET /api/screenshot[?screen=NAME] framebuffer as BMP\n"
+                    "  GET /api/sim?soc=N&kw=N           pin SIM values (N|auto)\n");
         }
         close(c);
     }

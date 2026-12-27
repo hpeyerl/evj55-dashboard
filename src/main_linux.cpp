@@ -221,15 +221,17 @@ int main(int argc, char **argv)
     // --- data source: real vehicle CAN (can0) if available, else simulated ---
     const char *can_iface = getenv("CAN_IFACE");
     if (!can_iface) can_iface = "can0";
-    int can_fd = open_can_socket(can_iface);
+    // SIM sine-wave data is for bench/animation testing ONLY - off by default so a real
+    // vehicle boot never shows fake numbers. Enable with DASH_SIM=1 for demos. SIM
+    // ignores CAN entirely (can0 exists on the CM3 even with no traffic); pin values
+    // with GET /api/sim.
+    const bool sim_enabled = (getenv("DASH_SIM") != NULL);
+    int can_fd = sim_enabled ? -1 : open_can_socket(can_iface);
     bool use_can = (can_fd >= 0);
     s_can_tx_fd = can_fd;   // enable SDO param writes (regen slider) over the same socket
     // Second bus (can1): RX-only / passive per the HAT CAN map (vehicle + charger).
     // -1 until it exists (no HAT yet); retried below like can0 for the boot race.
-    int can1_fd = open_can_socket("can1");
-    // SIM sine-wave data is for bench/animation testing ONLY — off by default so a real
-    // vehicle boot never shows fake numbers. Enable with DASH_SIM=1 for demos.
-    const bool sim_enabled = (getenv("DASH_SIM") != NULL);
+    int can1_fd = sim_enabled ? -1 : open_can_socket("can1");
     printf("data source: %s\n", use_can ? can_iface
            : (sim_enabled ? "SIM (sine-wave demo)" : "waiting for CAN (blank until can0 is up)"));
     // If CAN isn't up yet (the interface is often brought up by systemd AFTER this
@@ -237,7 +239,7 @@ int main(int argc, char **argv)
     // it appears, instead of being stuck for the whole session.
     uint32_t can_retry_t0 = millis_cb();
     // PolyBMS answers SDO on the same bus as the Zombie (truck CAN1).
-    if (bms_sdo_start(can_iface) != 0)
+    if (!sim_enabled && bms_sdo_start(can_iface) != 0)
         fprintf(stderr, "bms: SDO reader did not start\n");
 
     // g_dash is defined + initialized in can_parser.cpp (dir_confirmed=INT8_MIN);
@@ -285,7 +287,7 @@ int main(int argc, char **argv)
 
     for (;;) {
         // Not on CAN yet (or can1 still down)? retry ~1 Hz; switch over as ifaces appear.
-        if (!use_can || can1_fd < 0) {
+        if (!sim_enabled && (!use_can || can1_fd < 0)) {
             uint32_t now = millis_cb();
             if (now - can_retry_t0 >= 1000) {
                 can_retry_t0 = now;
@@ -314,9 +316,11 @@ int main(int argc, char **argv)
                 }
         } else if (sim_enabled) {
             t += 0.05f;
-            g_dash.soc_pct         = 50.0f + 45.0f * sinf(t * 0.3f);
+            g_dash.soc_pct         = isnan(http_sim_soc) ? 50.0f + 45.0f * sinf(t * 0.3f)
+                                                         : http_sim_soc;
             g_dash.speed           = 60.0f + 50.0f * sinf(t * 0.7f);
-            g_dash.power_kw        = 150.0f * sinf(t * 1.1f);
+            g_dash.power_kw        = isnan(http_sim_kw) ? 150.0f * sinf(t * 1.1f)
+                                                        : http_sim_kw;
             g_dash.pack_volts      = 390.0f + 10.0f * sinf(t * 0.2f);
             g_dash.pack_amps       = g_dash.power_kw * 1000.0f / g_dash.pack_volts;
             g_dash.inverter_temp_c = 40.0f + 20.0f * sinf(t * 0.15f);
@@ -327,6 +331,7 @@ int main(int argc, char **argv)
             g_dash.gear            = 3;
             g_dash.odo_total_miles = 12345.0f;
             g_dash.trip_miles      = 42.0f;
+            g_dash.vcu_opmode      = 1;   // Run, so the temps aren't greyed
         }
 
         // VSS overrides CAN speed when the sensor is active (pulses present)
