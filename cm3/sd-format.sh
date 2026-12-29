@@ -32,6 +32,7 @@ read -r ans
 [ "$ans" = ERASE ] || { echo "Nothing changed."; exit 1; }
 
 umount "$DEV"* 2>/dev/null || true
+wipefs -a -q "$DEV"		# old signatures (e.g. an ISO image) outside the new partition
 sfdisk -q "$DEV" <<'EOF'
 label: dos
 type=83
