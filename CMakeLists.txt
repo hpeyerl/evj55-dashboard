@@ -42,6 +42,9 @@ add_executable(dashboard
   src/trip_log.c
   src/odometer.c
   ${REPO}/src/dashboard_ui.cpp
+  ${REPO}/src/ui_home.cpp
+  ${REPO}/src/ui_vcu.cpp
+  ${REPO}/src/ui_widgets.cpp
   ${REPO}/src/ui_bms.cpp
   ${REPO}/src/ui_comb.cpp
   ${REPO}/src/ui_perf.cpp

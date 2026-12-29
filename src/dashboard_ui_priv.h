@@ -7,6 +7,7 @@
 // =============================================================
 #pragma once
 #include "lvgl.h"
+#include "can_parser.h"
 
 // Colour palette
 #define CLR_BG          lv_color_hex(0x07090E)
@@ -30,6 +31,38 @@
 // Navigation controls (dashboard_ui.cpp)
 void prv_add_arrow_nav(lv_obj_t *screen);
 void prv_add_home_button(lv_obj_t *screen);
+
+// Shared builders (ui_widgets.cpp). Meter: half-arc gauge, zone arcs,
+// needle and value label.
+typedef struct {
+    lv_obj_t *arc_green;
+    lv_obj_t *arc_yellow;
+    lv_obj_t *arc_red;
+    lv_obj_t *needle;
+    lv_obj_t *lbl_val;
+} Meter;
+lv_obj_t *make_label(lv_obj_t *parent, const char *txt, lv_color_t col,
+    const lv_font_t *font);
+lv_obj_t *make_readout(lv_obj_t *parent, const char *hdr, lv_coord_t cx,
+    lv_coord_t y);
+lv_obj_t *make_rect(lv_obj_t *parent, lv_coord_t x, lv_coord_t y,
+    lv_coord_t w, lv_coord_t h, lv_color_t color, lv_coord_t radius);
+void make_meter(Meter *m, lv_obj_t *parent, lv_coord_t cx, lv_coord_t cy,
+    int16_t green_end, int16_t yellow_end, const char *tag);
+void make_zone_arc(lv_obj_t *parent, lv_coord_t cx, lv_coord_t cy,
+    int16_t a0, int16_t a1, lv_color_t c);
+void meter_volt_zones(Meter *m, lv_obj_t *parent, lv_coord_t cx,
+    lv_coord_t cy, int16_t o_end, int16_t g_end);
+void update_needle(Meter *m, float pct);
+
+// Home screen (ui_home.cpp)
+void ui_home_create(lv_obj_t *scr);
+void ui_home_update(const DashData *d);
+
+// VCU screen and the home REGEN button (ui_vcu.cpp)
+lv_obj_t *ui_vcu_screen(void);	// builds the screen on first use
+void ui_vcu_update(const DashData *d);	// no-op until the screen is built
+void ui_regen_button_create(lv_obj_t *screen);
 
 // Home screen SoC / power arcs (ui_comb.cpp). Ticks 0..n-1 run a0 -> a1
 // (deg CW); lit ticks [lo, hi) ramp c0 -> c1 by distance from tick ramp0
