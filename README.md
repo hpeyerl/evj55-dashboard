@@ -45,11 +45,18 @@ wiring, pin map and OTA flashing. A read-only snapshot also lives under
   - PolyBMS SimpBMS frames 0x355 / 0x356 / 0x373, plus pack detail and per-module cells over CAN SDO (node 5)
   - chassis_ecu IMU 0x532 (layout: `evj55/firmware/chassis_ecu/SPEC.md`)
   - M5Dial shifter 0x300 / 0x301 / 0x312
+  - Dilong DC-DC status 0x1801D08F on `can1` (12 V volts and amps)
 - **Home screen:**
   - SoC and power arcs: shaded ticks, SoC blue to white (red below 21%), drive orange / regen green, glowing needle
-  - speed, SoC and kW readouts
+  - speed, SoC and kW readouts; PRND (status only) between the arcs
+  - left gauges: inverter, motor and battery temps, pack V and A, 12 V volts, 12 V amps (DC-DC output)
   - G meter (friction circle, trail, peak hold; long-press clears)
   - 0-100 km/h and quarter-mile timer (arms when stopped; 1/4 mi elapsed time + trap speed, distance integrated from speed; keeps the best of each; long-press clears)
+  - efficiency pane in km/kWh:
+    - NOW (last 30 s) and TRIP average, with a 5-minute chart
+    - trip energy, the share regen gave back, and range at the trip average (SoC x modules x 5.27 kWh)
+    - a trip runs from the Zombie going Off to Run; long-press resets it
+  - status block (top right): clock, date, CAN1 / CAN2 / WiFi / LTE icons, RANGE and MOTOR (status only; the M5Dial sets them)
 - **Trip recorder** (below).
 - **HTTP API** on `:8080` (below).
 - Touch via **evdev** (GT911 auto-detected).
@@ -62,8 +69,8 @@ wiring, pin map and OTA flashing. A read-only snapshot also lives under
 | `GET /api/nav?screen=NAME` | Switch screen: `home`, `settings`, `status`/`vcu`, `bms` |
 | `GET /api/screenshot[?screen=NAME]` | Framebuffer as BMP (landscape) |
 | `GET /api/sim?soc=N&kw=N&opmode=N` | SIM mode only: hold a value, or `auto` to release it |
-| `GET /api/trips` | Recorded trips, newest first (JSON) |
-| `GET /api/trips/NAME` | One trip as CSV |
+| `GET /api/trips` | Recorded trips and event files, newest first (JSON) |
+| `GET /api/trips/NAME` | One file as CSV |
 
 ## SIM mode
 
@@ -82,7 +89,7 @@ sudo systemctl daemon-reload && sudo systemctl restart dashboard
 ## Trip recorder
 
 - **Trips:** a trip opens when the Zombie reports Run or Precharge and closes 10 s after it stops (or after 0x510 goes silent).
-- **Files:** one row of decoded values every 100 ms (the Zombie CAN map rate), written to `/mnt/sd/trips/trip-YYYYmmdd-HHMMSS.csv`.
+- **Files:** one row of decoded values every 100 ms (the Zombie CAN map rate), written to `/mnt/sd/trips/trip-YYYYmmdd-HHMMSS.csv`. A source that misses a few frames leaves its columns empty.
 - **Columns:**
   - speed, rpm, direction, opmode
   - throttle, brake, torque, kW
@@ -91,10 +98,16 @@ sudo systemctl daemon-reload && sudo systemctl restart dashboard
   - motor / inverter / aux temps, 12 V
   - range, gear feedback, derate reason, last error, inverter status
   - IMU G and yaw
-- **Retention:** files older than 30 days are deleted, and the oldest go beyond 8 GB.
+  - DC-DC volts and amps
+- **Events:** `trip-...-events.csv` beside each trip, one line per change:
+  - opmode, a new lasterr, derate bits set or cleared, InvStat
+  - a source going silent or being heard again
+  - 12 V low or OK, and dash start
+  - Outside a trip, events are held in RAM. The next trip within a minute takes them; otherwise they go to `idle-YYYYmmdd-HHMMSS-events.csv`.
+- **Retention:** size only. The oldest files are deleted until the total fits 8 GB and 64 MB stay free. There is no age limit, so a wrong clock deletes nothing.
 - **SD card:** ext4, label `TRIPS`. Format with `cm3/sd-format.sh`, mount with `cm3/install-sd.sh` (the playbook runs it).
   - It mounts **read-only** with `nofail`, and fsck runs at boot.
-  - The recorder remounts it read-write only while a trip is open, so a power cut while parked can't touch it.
+  - The recorder remounts it read-write only while a trip is open or idle events are written, so a power cut while parked can't touch it.
 - **Off switch:** the recorder is off if `/mnt/sd/trips` is missing. `TRIP_DIR=/path` records elsewhere, without remounting.
 
 ## Why fbdev (not DRM)
@@ -146,7 +159,7 @@ multiarch sysroot notes (and the M-A:same pocket-matching gotcha).
 
 | Path | What |
 |------|------|
-| `src/` | Shared UI (`dashboard_ui.cpp`; `ui_comb` = SoC/power arcs, `ui_perf` = G meter + 0-100 timer, `ui_bms`) + CAN parser + Linux app (`main_linux`, `stubs`, `bms_sdo`, `http_api`, `sim`, `trip_log`) |
+| `src/` | Shared UI (`dashboard_ui.cpp`; `ui_comb` = SoC/power arcs, `ui_perf` = G meter + 0-100 timer, `ui_eco` = efficiency pane, `ui_bms`) + CAN parser + Linux app (`main_linux`, `stubs`, `bms_sdo`, `http_api`, `sim`, `trip_log`) |
 | `include/` | Shared headers |
 | `compat/` | ESP-IDF API shims for the Linux build (`esp_err.h`, `esp_timer.h`, …) |
 | `cm3/` | Radxa CM3 provisioning — device-tree overlays, systemd units, `target/` filesystem mirror, `deploy.sh`, truck Wi-Fi and SD card installers |

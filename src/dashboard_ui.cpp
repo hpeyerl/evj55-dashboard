@@ -25,6 +25,7 @@
 #include "dashboard_layout.h"
 #include "dashboard_ui_priv.h"
 #include "can_signals.h"
+#include "bms_data.h"
 #include "units.h"
 #include "wifi_manager.h"
 #include "gear_shifter.h"
@@ -32,6 +33,7 @@
 #include "esp_timer.h"
 #include <stdio.h>
 #include <math.h>
+#include <time.h>
 #include <cstring>
 #ifdef __linux__
 #include <sys/statvfs.h>   // read-only-root health check (Pi/CM3 build)
@@ -63,6 +65,8 @@ static Meter s_mot_meter;
 static Meter s_bat_meter;
 static Meter s_pv_meter;
 static Meter s_pa_meter;
+static Meter s_aux_meter;
+static Meter s_dcdc_meter;
 
 #define SOC_TICKS 100
 #define PWR_TICKS 100
@@ -74,19 +78,18 @@ static lv_obj_t *s_lbl_range   = NULL;
 static lv_obj_t *s_lbl_pwr_val = NULL;
 static lv_obj_t *s_lbl_speed   = NULL;
 static lv_obj_t *s_lbl_prnd[4];
-static lv_obj_t *s_lbl_range_badge = NULL;   // VCU Gear (27), long-press to change
-static lv_obj_t *s_lbl_motor_badge = NULL;   // VCU MotActive (129), long-press to change
+static lv_obj_t *s_lbl_range_badge = NULL;   // VCU Gear (27), read back over SDO
+static lv_obj_t *s_lbl_motor_badge = NULL;   // VCU MotActive (129), read back over SDO
+static lv_obj_t *s_lbl_clock       = NULL;
+static lv_obj_t *s_lbl_date        = NULL;
 static void prv_add_regen_button(lv_obj_t *screen); // fwd decl (used in home builder)
-static void prv_mode_badge_cb(lv_event_t *e);       // fwd decl (used in home builder)
 static lv_obj_t *s_lbl_cruise    = NULL;  // cruise speed target
 static lv_obj_t *s_lbl_cruise_st = NULL;  // CC / SET / RES indicator
-static lv_obj_t *s_lbl_eff     = NULL;
-static lv_obj_t *s_lbl_trip    = NULL;
-static lv_obj_t *s_lbl_aux_v   = NULL;
 static lv_obj_t *s_dot_can     = NULL;   // CAN0 liveness
 static lv_obj_t *s_dot_can1    = NULL;   // CAN1 liveness
 static lv_obj_t *s_dot_wifi    = NULL;
 static lv_obj_t *s_dot_rw      = NULL;   // read-write-root warning (should be ro)
+static lv_obj_t *s_lte_bar[4];           // LTE signal bars (no modem yet: dim)
 static lv_obj_t *s_lbl_odo_val      = NULL;
 static lv_obj_t *s_lbl_trip_odo_val = NULL;
 
@@ -249,6 +252,43 @@ static void make_meter(Meter *m, lv_obj_t *parent,
     lv_obj_set_pos(m->lbl_val, cx - 20, cy + 16);
 }
 
+// Extra zone arc on a meter, a0..a1 in LVGL degrees (180 = left, 360 = right).
+static void make_zone_arc(lv_obj_t *parent, lv_coord_t cx, lv_coord_t cy,
+                          int16_t a0, int16_t a1, lv_color_t c)
+{
+    lv_coord_t sz = METER_R * 2;
+    lv_obj_t  *ar = lv_arc_create(parent);
+
+    lv_obj_set_pos(ar, cx - METER_R, cy - METER_R);
+    lv_obj_set_size(ar, sz, sz);
+    lv_arc_set_bg_angles(ar, a0, a1);
+    lv_arc_set_angles(ar, a0, a1);
+    lv_obj_set_style_arc_color(ar, c, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(ar, c, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_width(ar, METER_W, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(ar, METER_W, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(ar, LV_OPA_TRANSP, 0);
+    lv_obj_remove_style(ar, NULL, LV_PART_KNOB);
+    lv_obj_clear_flag(ar, LV_OBJ_FLAG_CLICKABLE);
+}
+
+// Voltage meter zones from the left: red, orange to o_end, green to g_end,
+// red above (LVGL degrees). make_meter() must have been given the red and
+// orange ends as green_end / yellow_end.
+static void meter_volt_zones(Meter *m, lv_obj_t *parent, lv_coord_t cx,
+                             lv_coord_t cy, int16_t o_end, int16_t g_end)
+{
+    lv_obj_set_style_arc_color(m->arc_green,  CLR_RED,    LV_PART_MAIN);
+    lv_obj_set_style_arc_color(m->arc_green,  CLR_RED,    LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(m->arc_yellow, CLR_ORANGE, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(m->arc_yellow, CLR_ORANGE, LV_PART_INDICATOR);
+    lv_arc_set_bg_angles(m->arc_red, o_end, g_end);
+    lv_arc_set_angles(m->arc_red,    o_end, g_end);
+    lv_obj_set_style_arc_color(m->arc_red, CLR_GREEN, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(m->arc_red, CLR_GREEN, LV_PART_INDICATOR);
+    make_zone_arc(parent, cx, cy, g_end, 358, CLR_RED);
+}
+
 // Update needle angle for a meter.
 // pct: 0.0 (left/min) to 1.0 (right/max)
 // Needle at pct=0 points left (270° in LVGL = pointing up when flat-bottom arc)
@@ -325,8 +365,8 @@ void dashboard_ui_create(lv_display_t *disp)
 
     // Meters are children of left panel — coords relative to left panel
     lv_coord_t meter_cx = LEFT_W / 2;
-    lv_coord_t meter_spacing = (MAIN_H - 20) / 5;
-    lv_coord_t cy0 = meter_spacing / 2;
+    lv_coord_t meter_spacing = (MAIN_H - 20) / 7;
+    lv_coord_t cy0 = meter_spacing / 2 + 8;   // arc top clear of the edge
 
     make_meter(&s_inv_meter, left, meter_cx, cy0 + 0*meter_spacing,
                126, 153, "Inverter");
@@ -339,32 +379,8 @@ void dashboard_ui_create(lv_display_t *disp)
     // green_end=10°, yellow_end=55° passed to make_meter; arc_red resized + extra arc added
     make_meter(&s_pv_meter,  left, meter_cx, cy0 + 3*meter_spacing,
                10, 55, "Pack V");
-    lv_obj_set_style_arc_color(s_pv_meter.arc_green,  CLR_RED,    LV_PART_MAIN);
-    lv_obj_set_style_arc_color(s_pv_meter.arc_green,  CLR_RED,    LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(s_pv_meter.arc_yellow, CLR_ORANGE, LV_PART_MAIN);
-    lv_obj_set_style_arc_color(s_pv_meter.arc_yellow, CLR_ORANGE, LV_PART_INDICATOR);
-    // arc_red was 235-360°; resize to 235-338° (green zone) and recolor
-    lv_arc_set_bg_angles(s_pv_meter.arc_red, 235, 338);
-    lv_arc_set_angles(s_pv_meter.arc_red,    235, 338);
-    lv_obj_set_style_arc_color(s_pv_meter.arc_red, CLR_GREEN, LV_PART_MAIN);
-    lv_obj_set_style_arc_color(s_pv_meter.arc_red, CLR_GREEN, LV_PART_INDICATOR);
-    // Extra arc for 430+V (red) — 338-358°
-    {
-        lv_coord_t pv_cy = cy0 + 3 * meter_spacing;
-        lv_coord_t sz    = METER_R * 2;
-        lv_obj_t  *ar2   = lv_arc_create(left);
-        lv_obj_set_pos(ar2, meter_cx - METER_R, pv_cy - METER_R);
-        lv_obj_set_size(ar2, sz, sz);
-        lv_arc_set_bg_angles(ar2, 338, 358);
-        lv_arc_set_angles(ar2,    338, 358);
-        lv_obj_set_style_arc_color(ar2, CLR_RED, LV_PART_MAIN);
-        lv_obj_set_style_arc_color(ar2, CLR_RED, LV_PART_INDICATOR);
-        lv_obj_set_style_arc_width(ar2, METER_W, LV_PART_MAIN);
-        lv_obj_set_style_arc_width(ar2, METER_W, LV_PART_INDICATOR);
-        lv_obj_set_style_bg_opa(ar2, LV_OPA_TRANSP, 0);
-        lv_obj_remove_style(ar2, NULL, LV_PART_KNOB);
-        lv_obj_clear_flag(ar2, LV_OBJ_FLAG_CLICKABLE);
-    }
+    meter_volt_zones(&s_pv_meter, left, meter_cx, cy0 + 3*meter_spacing,
+                     235, 338);
 
     make_meter(&s_pa_meter,  left, meter_cx, cy0 + 4*meter_spacing,
                90, 90, "Pack A");
@@ -374,6 +390,16 @@ void dashboard_ui_create(lv_display_t *disp)
     lv_obj_set_style_arc_color(s_pa_meter.arc_green, CLR_GREEN, LV_PART_INDICATOR);
     lv_obj_set_style_arc_color(s_pa_meter.arc_yellow, CLR_ORANGE, LV_PART_MAIN);
     lv_obj_set_style_arc_color(s_pa_meter.arc_yellow, CLR_ORANGE, LV_PART_INDICATOR);
+
+    // 12 V aux: 10-16 V = 180 deg. Red < 11.8, orange < 12.4, green to 14.8.
+    make_meter(&s_aux_meter, left, meter_cx, cy0 + 5*meter_spacing,
+               54, 72, "12V Aux");
+    meter_volt_zones(&s_aux_meter, left, meter_cx, cy0 + 5*meter_spacing,
+                     252, 324);
+
+    // 12 V load = DC-DC output current: 0-120 A, amber from 90, red from 105.
+    make_meter(&s_dcdc_meter, left, meter_cx, cy0 + 6*meter_spacing,
+               135, 158, "12V Amps");
 
     // ── SOC arc — "(" shape ───────────────────────────────────────────────
     // Arc center is placed to the RIGHT of left panel edge so only the
@@ -480,6 +506,7 @@ void dashboard_ui_create(lv_display_t *disp)
     // G meter with the 0-100 timer under it, in the gap left of the SoC arc.
     ui_gmeter_create(scr, LEFT_W + 170, 175, 110);
     ui_launch_create(scr, LEFT_W + 60, 475, 250);
+    ui_eco_create(scr, W - RIGHT_W - 60 - 250, 250);
 
     // ── Right panel ───────────────────────────────────────────────────────
     lv_obj_t *right = lv_obj_create(scr);
@@ -492,80 +519,74 @@ void dashboard_ui_create(lv_display_t *disp)
     lv_obj_set_style_pad_top(right, 14, 0);
     lv_obj_clear_flag(right, LV_OBJ_FLAG_SCROLLABLE);
 
-    struct { lv_obj_t **lbl; const char *tag; const char *init; } rows[] = {
-        {&s_lbl_eff,  "EFFICIENCY\n" UNITS_EFF_LABEL, "--"},
-        {&s_lbl_trip, "TRIP kWh",   "--"},
-        {NULL,        "EST RANGE",  "--"},
-        {&s_lbl_aux_v,"12V AUX",    "0.0 V"},
-    };
-    // We reuse s_lbl_range for range — just add 12V aux here
-    // Actually range is shown below SOC bar — add separate range label here too
-    static lv_obj_t *s_lbl_range2 = NULL;  // second instance for right panel
-
-    lv_obj_t *r_eff_tag = make_label(right, "EFFICIENCY", CLR_CYAN,
-                                      &lv_font_montserrat_10);
-    lv_obj_align(r_eff_tag, LV_ALIGN_TOP_LEFT, 0, 0);
-    lv_obj_t *r_eff_unit = make_label(right, UNITS_EFF_LABEL, CLR_CYAN,
-                                       &lv_font_montserrat_10);
-    lv_obj_align(r_eff_unit, LV_ALIGN_TOP_LEFT, 0, 14);
-    s_lbl_eff = make_label(right, "--", CLR_TEXT_BRIGHT,
-                            &lv_font_montserrat_48);
-    lv_obj_align(s_lbl_eff, LV_ALIGN_TOP_LEFT, 0, 30);
-
-    lv_obj_t *d1 = lv_obj_create(right);
-    lv_obj_set_size(d1, RIGHT_W - 14, 1);
-    lv_obj_set_style_bg_color(d1, CLR_BORDER, 0);
-    lv_obj_set_style_bg_opa(d1, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(d1, 0, 0);
-    lv_obj_align(d1, LV_ALIGN_TOP_LEFT, 0, 100);
-
-    make_label(right, "TRIP kWh", CLR_CYAN, &lv_font_montserrat_10);
-    lv_obj_t *trip_tag = lv_obj_get_child(right, lv_obj_get_child_cnt(right)-1);
-    lv_obj_align(trip_tag, LV_ALIGN_TOP_LEFT, 0, 112);
-    s_lbl_trip = make_label(right, "--", CLR_TEXT_BRIGHT,
-                             &lv_font_montserrat_48);
-    lv_obj_align(s_lbl_trip, LV_ALIGN_TOP_LEFT, 0, 126);
-
-    lv_obj_t *d2 = lv_obj_create(right);
-    lv_obj_set_size(d2, RIGHT_W - 14, 1);
-    lv_obj_set_style_bg_color(d2, CLR_BORDER, 0);
-    lv_obj_set_style_bg_opa(d2, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(d2, 0, 0);
-    lv_obj_align(d2, LV_ALIGN_TOP_LEFT, 0, 200);
-
-    make_label(right, "12V AUX", CLR_CYAN, &lv_font_montserrat_10);
-    lv_obj_t *aux_tag = lv_obj_get_child(right, lv_obj_get_child_cnt(right)-1);
-    lv_obj_align(aux_tag, LV_ALIGN_TOP_LEFT, 0, 212);
-    s_lbl_aux_v = make_label(right, "0.0 V", CLR_TEXT_BRIGHT,
-                              &lv_font_montserrat_48);
-    lv_obj_align(s_lbl_aux_v, LV_ALIGN_TOP_LEFT, 0, 226);
-
-    // ── CAN0 + CAN1 + WiFi + rw-root status (bottom of right panel) ──────────
+    // -- Status block, top of the right panel: clock, bus / WiFi icons,
+    //    RANGE / MOTOR (status only; the M5Dial sets them).
     {
+        lv_coord_t px = W - RIGHT_W;             // panel left edge
         lv_coord_t panel_cx = W - RIGHT_W / 2;   // horizontal center of right panel
-        lv_coord_t row_y    = MAIN_H - 42;       // near bottom of the panel
+        lv_coord_t row_y    = 104;
+
+        s_lbl_clock = make_label(scr, "--:--", CLR_WHITE, &lv_font_montserrat_48);
+        lv_obj_set_width(s_lbl_clock, RIGHT_W);
+        lv_obj_set_style_text_align(s_lbl_clock, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_pos(s_lbl_clock, px, 12);
+        s_lbl_date = make_label(scr, "", CLR_TEXT_BRIGHT, &lv_font_montserrat_14);
+        lv_obj_set_width(s_lbl_date, RIGHT_W);
+        lv_obj_set_style_text_align(s_lbl_date, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_pos(s_lbl_date, px, 70);
+
         s_dot_can = make_label(scr, LV_SYMBOL_LOOP, CLR_RED, &lv_font_montserrat_14);
-        lv_obj_set_pos(s_dot_can, panel_cx - 66, row_y);
+        lv_obj_set_pos(s_dot_can, panel_cx - 76, row_y);
         s_dot_can1 = make_label(scr, LV_SYMBOL_LOOP, CLR_RED, &lv_font_montserrat_14);
-        lv_obj_set_pos(s_dot_can1, panel_cx - 28, row_y);
+        lv_obj_set_pos(s_dot_can1, panel_cx - 38, row_y);
         s_dot_wifi = make_label(scr, LV_SYMBOL_WIFI, CLR_RED, &lv_font_montserrat_14);
-        lv_obj_set_pos(s_dot_wifi, panel_cx + 10, row_y);
-        // rw-root warning (⚠) — hidden unless the eMMC (/mnt/ro) is mounted rw
+        lv_obj_set_pos(s_dot_wifi, panel_cx, row_y);
+
+        // LTE: four bars, rising. Dim until the modem (BG95) reports signal.
+        lv_obj_t *lte = lv_obj_create(scr);
+        lv_obj_remove_style_all(lte);
+        lv_obj_set_size(lte, 18, 14);
+        lv_obj_set_pos(lte, panel_cx + 37, row_y + 1);
+        lv_obj_clear_flag(lte, LV_OBJ_FLAG_SCROLLABLE);
+        for (int i = 0; i < 4; i++) {
+            s_lte_bar[i] = make_rect(lte, i * 5, 13 - (4 + 3 * i), 3, 4 + 3 * i,
+                                     CLR_TEXT_DIM, 1);
+        }
+
+        // rw-root warning: hidden unless the eMMC (/mnt/ro) is mounted rw
         s_dot_rw = make_label(scr, LV_SYMBOL_WARNING, CLR_AMBER, &lv_font_montserrat_14);
-        lv_obj_set_pos(s_dot_rw, panel_cx + 48, row_y);
+        lv_obj_set_pos(s_dot_rw, panel_cx + 72, row_y);
         lv_obj_add_flag(s_dot_rw, LV_OBJ_FLAG_HIDDEN);
+        // Names under the icons: can0 = truck CAN1, can1 = truck CAN2.
+        const char *names[] = {"CAN1", "CAN2", "WiFi", "LTE"};
+        lv_obj_t   *dots[]  = {s_dot_can, s_dot_can1, s_dot_wifi, lte};
+        for (int i = 0; i < 4; i++) {
+            lv_obj_t *n = make_label(scr, names[i], CLR_TEXT_MID,
+                                     &lv_font_montserrat_10);
+            lv_obj_set_width(n, 40);
+            lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_align_to(n, dots[i], LV_ALIGN_OUT_BOTTOM_MID, 0, 2);
+        }
+
+        const char *caps[] = {"RANGE", "MOTOR"};
+        lv_obj_t  **vals[] = {&s_lbl_range_badge, &s_lbl_motor_badge};
+        for (int i = 0; i < 2; i++) {
+            lv_obj_t *c = make_label(scr, caps[i], CLR_TEXT_MID, &lv_font_montserrat_10);
+            lv_obj_set_width(c, RIGHT_W / 2);
+            lv_obj_set_style_text_align(c, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_pos(c, px + i * RIGHT_W / 2, 150);
+            *vals[i] = make_label(scr, "--", CLR_TEXT_BRIGHT, &lv_font_montserrat_18);
+            lv_obj_set_width(*vals[i], RIGHT_W / 2);
+            lv_obj_set_style_text_align(*vals[i], LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_pos(*vals[i], px + i * RIGHT_W / 2, 164);
+        }
     }
 
-    // ── PRND in right panel (above status indicators) ────────────────────
+    // -- PRND between the arcs, under the SoC / kW readouts --
     {
-        lv_coord_t panel_cx  = W - RIGHT_W / 2;
-        lv_coord_t prnd_y    = MAIN_H - 110;   // above indicators at MAIN_H-42
+        lv_coord_t prnd_y    = MAIN_H - 62;
         const char *gnames[] = {"P","R","N","D"};
-        // Wider spacing (60px vs 40) + shift the whole cluster left so "D"
-        // isn't jammed against the right edge and each letter is an easy,
-        // non-overlapping tap target.
-        int x_off[]                 = {-90, -30, 30, 90};
-        const lv_coord_t prnd_shift = 40;
+        int x_off[]          = {-81, -27, 27, 81};
         for (int i = 0; i < 4; i++) {
             s_lbl_prnd[i] = make_label(scr, gnames[i], CLR_TEXT_DIM,
                                         &lv_font_montserrat_40);
@@ -576,44 +597,12 @@ void dashboard_ui_create(lv_display_t *disp)
             lv_obj_set_style_radius(s_lbl_prnd[i], 8, 0);
             lv_obj_set_style_bg_color(s_lbl_prnd[i], CLR_PANEL, 0);
             lv_obj_set_style_bg_opa(s_lbl_prnd[i], LV_OPA_TRANSP, 0);
-            lv_obj_set_pos(s_lbl_prnd[i],
-                           panel_cx + x_off[i] - prnd_shift - 22, prnd_y - 8);
+            lv_obj_set_pos(s_lbl_prnd[i], W / 2 + x_off[i] - 22, prnd_y - 8);
             // Read-only: the M5Dial is the shifter. PRND just reflects
             // selected gear (cyan, from 0x312) + confirmed dir (box, from VCU).
         }
         lv_obj_set_style_text_color(s_lbl_prnd[0], CLR_CYAN, 0);
 
-        // Range + motor-config badges (display only) above the PRND row.
-        lv_coord_t cluster_cx = panel_cx - prnd_shift;
-        lv_coord_t badge_y    = prnd_y - 46;
-        lv_obj_t  *rcap = make_label(scr, "RANGE", CLR_TEXT_MID, &lv_font_montserrat_10);
-        lv_obj_set_pos(rcap, cluster_cx - 84, badge_y - 13);
-        lv_obj_t  *mcap = make_label(scr, "MOTOR", CLR_TEXT_MID, &lv_font_montserrat_10);
-        lv_obj_set_pos(mcap, cluster_cx + 14, badge_y - 13);
-
-        s_lbl_range_badge = make_label(scr, "--", CLR_TEXT_BRIGHT, &lv_font_montserrat_18);
-        lv_obj_set_style_bg_color(s_lbl_range_badge, CLR_PANEL, 0);
-        lv_obj_set_style_bg_opa(s_lbl_range_badge, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(s_lbl_range_badge, 6, 0);
-        lv_obj_set_style_pad_all(s_lbl_range_badge, 4, 0);
-        lv_obj_set_pos(s_lbl_range_badge, cluster_cx - 84, badge_y);
-
-        s_lbl_motor_badge = make_label(scr, "--", CLR_TEXT_BRIGHT, &lv_font_montserrat_18);
-        lv_obj_set_style_bg_color(s_lbl_motor_badge, CLR_PANEL, 0);
-        lv_obj_set_style_bg_opa(s_lbl_motor_badge, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(s_lbl_motor_badge, 6, 0);
-        lv_obj_set_style_pad_all(s_lbl_motor_badge, 4, 0);
-        lv_obj_set_pos(s_lbl_motor_badge, cluster_cx + 14, badge_y);
-
-        // Long-press a badge -> chooser (see prv_mode_badge_cb).
-        lv_obj_add_flag(s_lbl_range_badge, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_ext_click_area(s_lbl_range_badge, 16);
-        lv_obj_add_event_cb(s_lbl_range_badge, prv_mode_badge_cb,
-                            LV_EVENT_LONG_PRESSED, (void *)(intptr_t)0);
-        lv_obj_add_flag(s_lbl_motor_badge, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_ext_click_area(s_lbl_motor_badge, 16);
-        lv_obj_add_event_cb(s_lbl_motor_badge, prv_mode_badge_cb,
-                            LV_EVENT_LONG_PRESSED, (void *)(intptr_t)1);
     }
 
     // (bottom tab bar removed — navigation is the 🏠 ◀ ▶ cluster added below;
@@ -626,168 +615,48 @@ static void prv_ensure_settings_screen(void);
 static void prv_ensure_vcu_screen(void);
 static void prv_update_vcu(const DashData *d);
 
-// ── RANGE / MOTOR badges: VCU read-back + long-press chooser ──────────────
-// Writes ZombieVerter Gear (27) / MotActive (129) over SDO. Stopped only: the
-// Zombie applies a manual HIGH->LOW straight to the shift solenoids, which at
-// speed overspeeds MG2. "Stopped" = displayed speed (VSS, else CAN) under
-// MODE_STOP_SPEED; a dead VSS reads 0 and does not block. Never saved to flash.
-#define MODE_PARAM_RANGE  27
-#define MODE_PARAM_MOTOR  129
-#define MODE_STOP_SPEED   1.0f
-#define MODE_MSG_MS       1500
+// -- RANGE / MOTOR: Zombie Gear (27) / MotActive (129), read back over SDO.
+//    Status only; the M5Dial sets them.
 static const char *s_mode_names[2][4] = {
     { "LOW", "HIGH", "AUTO", "HI-LO" },
     { "MG1+2", "MG1", "MG2", "BLEND" },
 };
-static const char *s_mode_title[2] = { "RANGE", "MOTOR" };
-static const uint16_t s_mode_param[2] = { MODE_PARAM_RANGE, MODE_PARAM_MOTOR };
-static float    s_speed_now = 0.0f;
-static int      s_mode_val[2]     = { -2, -2 };   // last shown; -2 = force redraw
-static bool     s_mode_pending[2] = { false, false };
-static uint32_t s_mode_msg_t0[2]  = { 0, 0 };     // "STOP" / "NO VCU" shown since
-static lv_obj_t *s_mode_chooser   = NULL;         // backdrop on lv_layer_top()
-
-static lv_obj_t *prv_mode_badge(int k)
-{
-    return k == 0 ? s_lbl_range_badge : s_lbl_motor_badge;
-}
-
-static void prv_mode_msg(int k, const char *msg)
-{
-    lv_label_set_text(prv_mode_badge(k), msg);
-    lv_obj_set_style_text_color(prv_mode_badge(k), CLR_AMBER, 0);
-    s_mode_msg_t0[k] = lv_tick_get();
-    s_mode_val[k] = -2;
-}
 
 static void prv_mode_badges_update(int hl, int mg)
 {
+    static int last[2] = { -2, -2 };
+    lv_obj_t *lbl[2] = { s_lbl_range_badge, s_lbl_motor_badge };
     int v[2] = { hl, mg };
     int k;
 
     for (k = 0; k < 2; k++) {
-        if (!prv_mode_badge(k)) continue;
-        if (s_mode_msg_t0[k] != 0) {
-            if (lv_tick_elaps(s_mode_msg_t0[k]) < MODE_MSG_MS) continue;
-            s_mode_msg_t0[k] = 0;
-        }
-        if (s_mode_pending[k]) {
-            if (s_mode_val[k] != -3) {
-                lv_label_set_text(prv_mode_badge(k), "...");
-                lv_obj_set_style_text_color(prv_mode_badge(k), CLR_TEXT_MID, 0);
-                s_mode_val[k] = -3;
-            }
+        if (lbl[k] == NULL || v[k] == last[k])
             continue;
-        }
-        if (v[k] == s_mode_val[k]) continue;
-        lv_label_set_text(prv_mode_badge(k),
-                          (v[k] >= 0 && v[k] < 4) ? s_mode_names[k][v[k]] : "--");
-        lv_obj_set_style_text_color(prv_mode_badge(k), CLR_TEXT_BRIGHT, 0);
-        s_mode_val[k] = v[k];
+        lv_label_set_text(lbl[k], (v[k] >= 0 && v[k] < 4) ?
+                          s_mode_names[k][v[k]] : "--");
+        last[k] = v[k];
     }
 }
 
-extern "C" void dashboard_ui_set_mode_current(uint16_t param_id, int value)
+// Clock and date, local time; only touched when the minute changes.
+static void prv_clock_update(void)
 {
-    int k;
+    static int last_min = -1;
+    struct tm tm;
+    time_t t;
+    char buf[32];
 
-    (void)value;   // value itself arrives via DashData (hl_mode / mg_mode)
-    for (k = 0; k < 2; k++)
-        if (s_mode_param[k] == param_id) {
-            s_mode_pending[k] = false;
-            s_mode_val[k] = -2;
-        }
-}
-
-static void prv_mode_chooser_close(void)
-{
-    if (s_mode_chooser) lv_obj_delete(s_mode_chooser);
-    s_mode_chooser = NULL;
-}
-
-static void prv_mode_backdrop_cb(lv_event_t *e)
-{
-    if (lv_event_get_target(e) == lv_event_get_current_target(e))
-        prv_mode_chooser_close();   // tap outside the panel
-}
-
-// user_data = k * 4 + option
-static void prv_mode_option_cb(lv_event_t *e)
-{
-    int code = (int)(intptr_t)lv_event_get_user_data(e);
-    int k = code / 4, opt = code % 4;
-
-    prv_mode_chooser_close();
-    if (s_speed_now > MODE_STOP_SPEED) {
-        prv_mode_msg(k, "STOP");
+    if (s_lbl_clock == NULL)
         return;
-    }
-    if (!dashboard_vcu_set_param(s_mode_param[k], (float)opt)) {
-        prv_mode_msg(k, "NO VCU");
+    t = time(NULL);
+    localtime_r(&t, &tm);
+    if (tm.tm_min == last_min)
         return;
-    }
-    s_mode_pending[k] = true;
-}
-
-static void prv_mode_badge_cb(lv_event_t *e)
-{
-    int k = (int)(intptr_t)lv_event_get_user_data(e);
-    lv_obj_t *bd, *panel, *title, *btn, *lbl;
-    int i;
-
-    if (s_mode_chooser || s_mode_pending[k]) return;
-    if (s_speed_now > MODE_STOP_SPEED) {
-        prv_mode_msg(k, "STOP");
-        return;
-    }
-    bd = lv_obj_create(lv_layer_top());
-    lv_obj_set_size(bd, LCD_H_RES, LCD_V_RES);
-    lv_obj_set_pos(bd, 0, 0);
-    lv_obj_set_style_bg_color(bd, CLR_BG, 0);
-    lv_obj_set_style_bg_opa(bd, LV_OPA_70, 0);
-    lv_obj_set_style_border_width(bd, 0, 0);
-    lv_obj_set_style_radius(bd, 0, 0);
-    lv_obj_clear_flag(bd, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(bd, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(bd, prv_mode_backdrop_cb, LV_EVENT_CLICKED, NULL);
-    s_mode_chooser = bd;
-
-    panel = lv_obj_create(bd);
-    lv_obj_set_size(panel, 4 * 160 + 5 * 16, 72 + 64);
-    lv_obj_align(panel, LV_ALIGN_RIGHT_MID, -16, 0);
-    lv_obj_set_style_bg_color(panel, CLR_PANEL, 0);
-    lv_obj_set_style_border_color(panel, CLR_CYAN, 0);
-    lv_obj_set_style_border_width(panel, 1, 0);
-    lv_obj_set_style_radius(panel, 12, 0);
-    lv_obj_set_style_pad_all(panel, 16, 0);
-    lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
-
-    title = lv_label_create(panel);
-    lv_label_set_text(title, s_mode_title[k]);
-    lv_obj_set_style_text_color(title, CLR_TEXT_MID, 0);
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_18, 0);
-    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0, 0);
-
-    for (i = 0; i < 4; i++) {
-        btn = lv_obj_create(panel);
-        lv_obj_set_size(btn, 160, 72);
-        lv_obj_align(btn, LV_ALIGN_BOTTOM_LEFT, i * (160 + 16), 0);
-        lv_obj_set_style_bg_color(btn, i == s_mode_val[k] ? CLR_CYAN : CLR_BG, 0);
-        lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_color(btn, CLR_CYAN, 0);
-        lv_obj_set_style_border_width(btn, 1, 0);
-        lv_obj_set_style_border_width(btn, 3, LV_STATE_PRESSED);
-        lv_obj_set_style_radius(btn, 12, 0);
-        lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(btn, prv_mode_option_cb, LV_EVENT_CLICKED,
-                            (void *)(intptr_t)(k * 4 + i));
-        lbl = lv_label_create(btn);
-        lv_label_set_text(lbl, s_mode_names[k][i]);
-        lv_obj_set_style_text_color(lbl, i == s_mode_val[k] ? CLR_BG : CLR_CYAN, 0);
-        lv_obj_set_style_text_font(lbl, &lv_font_montserrat_24, 0);
-        lv_obj_center(lbl);
-    }
+    last_min = tm.tm_min;
+    strftime(buf, sizeof(buf), "%H:%M", &tm);
+    lv_label_set_text(s_lbl_clock, buf);
+    strftime(buf, sizeof(buf), "%a %d %b", &tm);
+    lv_label_set_text(s_lbl_date, buf);
 }
 
 // ── dashboard_ui_update ───────────────────────────────────────────────────
@@ -907,6 +776,45 @@ void dashboard_ui_update(const DashData *d)
         }
     }
 
+    // 12 V aux meter: scale 10-16 V
+    {
+        static lv_color_t lc_aux = {0};
+        float pct = (d->aux_volts - 10.0f) / 6.0f;
+        update_needle(&s_aux_meter, pct);
+        snprintf(buf, sizeof(buf), "%.1f V", d->aux_volts);
+        lv_label_set_text(s_aux_meter.lbl_val, buf);
+        lv_color_t nc = d->aux_volts < 11.8f ? CLR_RED   :
+                        d->aux_volts < 12.4f ? CLR_ORANGE :
+                        d->aux_volts <= 14.8f ? CLR_GREEN : CLR_RED;
+        if (memcmp(&nc, &lc_aux, sizeof(lv_color_t)) != 0) {
+            lv_obj_set_style_text_color(s_aux_meter.lbl_val, nc, 0);
+            lc_aux = nc;
+        }
+    }
+
+    // 12 V amps meter (DC-DC output): scale 0-120 A, dim when not heard
+    {
+        static lv_color_t lc_dc = {0};
+        uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
+        bool fresh = d->last_ms_dcdc != 0 && now_ms - d->last_ms_dcdc < 2000;
+        lv_color_t nc;
+        if (fresh) {
+            update_needle(&s_dcdc_meter, d->dcdc_amps / 120.0f);
+            snprintf(buf, sizeof(buf), "%.0f A", d->dcdc_amps);
+            nc = d->dcdc_amps >= 105.0f ? CLR_RED :
+                 d->dcdc_amps >= 90.0f ? CLR_AMBER : CLR_GREEN;
+        } else {
+            update_needle(&s_dcdc_meter, 0.0f);
+            snprintf(buf, sizeof(buf), "--");
+            nc = CLR_TEXT_DIM;
+        }
+        lv_label_set_text(s_dcdc_meter.lbl_val, buf);
+        if (memcmp(&nc, &lc_dc, sizeof(lv_color_t)) != 0) {
+            lv_obj_set_style_text_color(s_dcdc_meter.lbl_val, nc, 0);
+            lc_dc = nc;
+        }
+    }
+
     // ── SOC arc ───────────────────────────────────────────────────────────
     // Arc sweeps from ARC_START(120°) to ARC_END(240°) = 120° total.
     // Fill from start(120°) upward: 0%=empty, 100%=full 120° sweep.
@@ -937,6 +845,10 @@ void dashboard_ui_update(const DashData *d)
         uint32_t pf_ms = (uint32_t)(esp_timer_get_time() / 1000);
         ui_gmeter_update(d->imu_ax_g, d->imu_ay_g, d->last_ms_0x532, pf_ms);
         ui_launch_update(d->speed * 1.60934f, pf_ms);
+        ui_eco_update(d->speed * 1.60934f, d->power_kw, d->vcu_opmode,
+                      d->last_ms_0x510 != 0 && pf_ms - d->last_ms_0x510 < 3000,
+                      d->soc_pct, g_bms.numModules ? g_bms.numModules :
+                      g_bms.cfgModules, pf_ms);
     }
 
     // ── Speed ─────────────────────────────────────────────────────────────
@@ -983,8 +895,8 @@ void dashboard_ui_update(const DashData *d)
     }
 
     // ── Range + motor-config badges (VCU read-back; long-press to change) ──
-    s_speed_now = d->speed;
     prv_mode_badges_update(d->hl_mode, d->mg_mode);
+    prv_clock_update();
 
     // ── Power arc ─────────────────────────────────────────────────────────
     // Arc sweeps PWR_ARC_START(300°) to PWR_ARC_END(60°) = 120° total.
@@ -1017,15 +929,6 @@ void dashboard_ui_update(const DashData *d)
     snprintf(buf, sizeof(buf), "%+d", (int)kw);
     lv_label_set_text(s_lbl_pwr_val, buf);
 
-    // ── Right panel ───────────────────────────────────────────────────────
-    if (d->speed > 2.0f && d->power_kw > 5.0f)
-        snprintf(buf, sizeof(buf), "%.1f", EFF_TO_DISPLAY(d->speed / d->power_kw));
-    else
-        snprintf(buf, sizeof(buf), "--");
-    lv_label_set_text(s_lbl_eff, buf);
-
-    lv_label_set_text(s_lbl_trip, "--");  // TODO: trip kWh accumulator
-
     // ── Odometer ──────────────────────────────────────────────────────────
     snprintf(buf, sizeof(buf), "%.1f %s",
              DIST_TO_DISPLAY(d->odo_total_miles), UNITS_DIST_LABEL);
@@ -1034,8 +937,6 @@ void dashboard_ui_update(const DashData *d)
              DIST_TO_DISPLAY(d->trip_miles), UNITS_DIST_LABEL);
     lv_label_set_text(s_lbl_trip_odo_val, buf);
 
-    snprintf(buf, sizeof(buf), "%.1f V", d->aux_volts);
-    lv_label_set_text(s_lbl_aux_v, buf);
 
     // ── CAN + WiFi status indicators ──────────────────────────────────────
     {
@@ -1149,13 +1050,13 @@ static void prv_nav_arrow_cb(lv_event_t *e)
 // Two thumb-friendly ◀ ▶ buttons at far-right-middle to cycle screens.
 void prv_add_arrow_nav(lv_obj_t *screen)
 {
-    // Far-right-middle cluster, one reachable row: 🏠 ◀ ▶ (filled home at the
-    // left, then the screen-cycle arrows) — no more reaching for the top-left.
-    // 64px targets with 16px gaps so fat fingers don't fat-finger a neighbour.
+    // Lower-right cluster, one reachable row: home, prev, next (filled home
+    // at the left). 64px targets with 16px gaps so fat fingers don't hit a
+    // neighbour.
     const struct { const char *sym; int dir; int xoff; int yoff; int home; } b[3] = {
-        { LV_SYMBOL_HOME,   0, -168, 0, 1 },
-        { LV_SYMBOL_LEFT,  -1,  -88, 0, 0 },
-        { LV_SYMBOL_RIGHT, +1,   -8, 0, 0 },
+        { LV_SYMBOL_HOME,   0, -168, 200, 1 },
+        { LV_SYMBOL_LEFT,  -1,  -88, 200, 0 },
+        { LV_SYMBOL_RIGHT, +1,   -8, 200, 0 },
     };
     for (int i = 0; i < 3; i++) {
         lv_obj_t *btn = lv_obj_create(screen);
@@ -1287,7 +1188,7 @@ static void prv_add_regen_button(lv_obj_t *screen)
 
     btn = lv_obj_create(screen);
     lv_obj_set_size(btn, 224, 64);
-    lv_obj_align(btn, LV_ALIGN_RIGHT_MID, -8, 88);
+    lv_obj_align(btn, LV_ALIGN_RIGHT_MID, -8, 288);
     lv_obj_set_style_border_width(btn, 1, 0);
     lv_obj_set_style_border_width(btn, 3, LV_STATE_PRESSED);
     lv_obj_set_style_radius(btn, 12, 0);

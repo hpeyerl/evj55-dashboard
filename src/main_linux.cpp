@@ -279,10 +279,8 @@ int main(int argc, char **argv)
                     dashboard_ui_set_regen_current(raw / 32.0f);
                 } else if (pid == GEAR_PARAM) {
                     g_dash.hl_mode = (int8_t)(raw / 32);
-                    dashboard_ui_set_mode_current(pid, raw / 32);
                 } else if (pid == MOTACTIVE_PARAM) {
                     g_dash.mg_mode = (int8_t)(raw / 32);
-                    dashboard_ui_set_mode_current(pid, raw / 32);
                 }
             }
         }

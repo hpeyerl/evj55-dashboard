@@ -47,6 +47,12 @@ void ui_gmeter_update(float ax_g, float ay_g, uint32_t last_ms, uint32_t now_ms)
 void ui_launch_create(lv_obj_t *parent, int32_t x, int32_t y, int32_t w);
 void ui_launch_update(float kmh, uint32_t now_ms);
 
+// Home screen efficiency pane (ui_eco.cpp). live = 0x510 fresh; nmod =
+// BMS module count, 0 = unknown (no range).
+void ui_eco_create(lv_obj_t *parent, int32_t x, int32_t w);
+void ui_eco_update(float kmh, float kw, int opmode, bool live, float soc,
+    int nmod, uint32_t now_ms);
+
 #ifdef BMS_SCREEN
 // BMS screen (ui_bms.cpp)
 lv_obj_t *ui_bms_screen(void);	// builds the screen on first use

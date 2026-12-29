@@ -8,5 +8,9 @@ ExecStart=/home/hpeyerl/evj55-dashboard/build/dashboard /dev/fb0
 Restart=always
 RestartSec=2
 User=root
+# Local time for the clock and trip file names (the system clock is UTC).
+# Alberta is UTC-6 all year now; the CM3 tzdata still has MST/MDT for
+# America/Edmonton, so use the POSIX form.
+Environment=TZ=CST6
 [Install]
 WantedBy=multi-user.target
