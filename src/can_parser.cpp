@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // =============================================================
-//  can_parser.cpp — CAN Frame Parser Implementation
+//  can_parser.cpp - CAN Frame Parser Implementation
 // =============================================================
 
 #include "can_parser.h"
@@ -17,7 +17,7 @@ DashData g_dash = {.range_dist = -1.0f,
     .vcu_range = -1,
     .dir_confirmed = INT8_MIN};
 
-// ── Intel (LE) signal extraction ──────────────────────────────────────────
+// -- Intel (LE) signal extraction ------------------------------------------
 static uint64_t
 extract_le(const uint8_t *data, uint8_t start_bit, uint8_t len)
 {
@@ -46,7 +46,7 @@ can_signal(const uint8_t *data, uint8_t start_bit, uint8_t len, float scale,
 	return phys;
 }
 
-// ── Public API ────────────────────────────────────────────────────────────
+// -- Public API ------------------------------------------------------------
 void
 parse_can_frame(uint32_t id, const uint8_t *data, uint32_t now_ms)
 {
@@ -122,7 +122,7 @@ parse_can_frame(uint32_t id, const uint8_t *data, uint32_t now_ms)
 
 	case CAN_ID_GEAR: // 0x312 JLR G1 shifter
 		// byte[3] upper nibble: 0=P 1=R 2=N 3=D
-		// NOTE: requested gear only — not confirmed by Zombieverter.
+		// NOTE: requested gear only - not confirmed by Zombieverter.
 		// Cross-check against dir_confirmed when oic dir mapping is added.
 		g_dash.gear =
 		    (data[SIG_GEAR_BYTE] >> SIG_GEAR_SHIFT) & SIG_GEAR_MASK;

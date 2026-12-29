@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // =============================================================
-//  http_api.c — tiny HTTP control/status API for the Linux dashboard
+//  http_api.c - tiny HTTP control/status API for the Linux dashboard
 //
 //  A single background thread, minimal HTTP/1.1. Enough for remote
 //  navigation + live state (headless debugging, config later). Reuses
@@ -243,7 +243,7 @@ parse_screen_q(const char *path, dash_screen_t *out)
 	return 1;
 }
 
-// GET /api/screenshot[?screen=NAME] — grab /dev/fb0 (720x1920 BGRX), rotate to
+// GET /api/screenshot[?screen=NAME] - grab /dev/fb0 (720x1920 BGRX), rotate to
 // 1920x720 landscape, return as a BMP (no deps; browsers render it fine).
 static void
 handle_screenshot(int fd, const char *path)
@@ -305,7 +305,7 @@ handle_screenshot(int fd, const char *path)
 	v = (uint32_t)pixsz;
 	memcpy(bmp + 34, &v, 4);
 
-	// 90° CCW map: out(xo,yo) = fb(fx=FBW-1-yo, fy=xo). BMP is bottom-up + BGR;
+	// 90 deg CCW map: out(xo,yo) = fb(fx=FBW-1-yo, fy=xo). BMP is bottom-up + BGR;
 	// fb is BGRX so the first 3 bytes copy straight over.
 	for (int r = 0; r < OH; r++) {
 		int yo = OH - 1 - r; // bottom-up

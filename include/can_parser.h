@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // =============================================================
-//  can_parser.h — CAN Frame Parser Public API
+//  can_parser.h - CAN Frame Parser Public API
 //
 //  Call parse_can_frame() from your TWAI receive task.
 //  Read g_dash (protected by a mutex) from your UI task.
@@ -13,17 +13,17 @@
 #include <stdbool.h>
 #include "can_signals.h"
 
-// ── Live dashboard snapshot ───────────────────────────────────────────────
+// -- Live dashboard snapshot -----------------------------------------------
 typedef struct {
 	// Drivetrain
 	float speed;	// vehicle speed, native CAN units (MPH from BMS)
-	float power_kw; // derived: pack_volts × pack_amps / 1000
+	float power_kw; // derived: pack_volts x pack_amps / 1000
 
 	// Battery / BMS (0x355, 0x356)
-	float soc_pct;	   // 0–100 %
+	float soc_pct;	   // 0-100 %
 	float pack_volts;  // V
-	float pack_amps;   // A  (+ = discharge / motoring, – = regen)
-	float batt_temp_c; // °C
+	float pack_amps;   // A  (+ = discharge / motoring, - = regen)
+	float batt_temp_c; //  C
 
 	// Thermal (0x513: tmpm, tmphs, tmpaux). On GS450H tmpm/tmphs come from the
 	// inverter and are only valid when running; aux_temp_c (tmpaux) is a real
@@ -102,7 +102,7 @@ typedef struct {
 	// TODO: add oic mapping for Zombieverter dir signal.
 	int8_t dir_confirmed; // INT8_MIN = unknown/not yet received
 
-	// Frame freshness — ms timestamp of last update per CAN ID
+	// Frame freshness - ms timestamp of last update per CAN ID
 	uint32_t last_ms_0x125;
 	uint32_t last_ms_0x312;
 	uint32_t last_ms_0x126;
@@ -117,13 +117,13 @@ typedef struct {
 	uint32_t last_ms_can1;
 } DashData;
 
-// Global instance — write locked by g_dash_mutex in main.cpp
+// Global instance - write locked by g_dash_mutex in main.cpp
 extern DashData g_dash;
 
 // Parse one CAN frame and update g_dash.
-// id      — 11-bit CAN identifier
-// data    — 8-byte frame payload
-// now_ms  — current time in milliseconds (for staleness tracking)
+// id      - 11-bit CAN identifier
+// data    - 8-byte frame payload
+// now_ms  - current time in milliseconds (for staleness tracking)
 void parse_can_frame(uint32_t id, const uint8_t *data, uint32_t now_ms);
 
 // Returns true if the given ID has not been seen within timeout_ms.

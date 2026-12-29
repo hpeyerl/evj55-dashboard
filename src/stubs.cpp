@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // =============================================================
-//  stubs.cpp — Linux implementations of the few external symbols
+//  stubs.cpp - Linux implementations of the few external symbols
 //  the portable dashboard UI references.
 //
 //  Compiled as C++ so each symbol gets the linkage its header
 //  dictates: gear_shifter.h and wifi_manager.h are extern "C"
-//  (→ C linkage), while can_parser.h is not (→ C++ linkage for
+//  (-> C linkage), while can_parser.h is not (-> C++ linkage for
 //  can_signal_stale, matching dashboard_ui.cpp).
 //
 //  On the ESP32 these are backed by WiFi and a CAN gear-shift TX

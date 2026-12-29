@@ -1,12 +1,12 @@
 // =============================================================
-//  waveshare_display.h — Waveshare 12.3" Display + GT911 Touch
+//  waveshare_display.h - Waveshare 12.3" Display + GT911 Touch
 //
-//  Internal backend — do NOT include this from app code.
+//  Internal backend - do NOT include this from app code.
 //  Include display_driver.h instead.
 //
-//  Panel:  Himax HX8399-C, 4-lane MIPI-DSI, portrait 720×1920
+//  Panel:  Himax HX8399-C, 4-lane MIPI-DSI, portrait 720x1920
 //  Touch:  Goodix GT911, I2C
-//  LVGL:   landscape 1920×720 (PPA-rotated in flush cb)
+//  LVGL:   landscape 1920x720 (PPA-rotated in flush cb)
 // =============================================================
 
 #pragma once
@@ -21,7 +21,7 @@ extern "C" {
 esp_err_t ws_display_init(lv_display_t **disp_out);
 esp_lcd_panel_handle_t ws_get_panel(void);
 
-// Standalone touch test — bypasses the DSI panel entirely. Never returns.
+// Standalone touch test - bypasses the DSI panel entirely. Never returns.
 void ws_touch_diag_run(void);
 
 #ifdef __cplusplus

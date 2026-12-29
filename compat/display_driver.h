@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // =============================================================
-//  display_driver.h — Linux shim
+//  display_driver.h - Linux shim
 //
 //  Shadows the ESP-IDF display_driver.h (which pulls in esp_err.h
 //  and esp_lcd_*). On Linux the display is a DRM device set up in

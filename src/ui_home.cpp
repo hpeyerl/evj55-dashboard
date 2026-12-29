@@ -2,23 +2,19 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // =============================================================
-//  ui_home.cpp — home screen
+//  ui_home.cpp - home screen, 1920x720 landscape. Left to right:
 //
-//  Layout (landscape 1280×720):
+//  - left gauges: inverter / motor / battery temps, pack V and A,
+//    12 V volts and amps
+//  - G meter over the 0-100 / quarter-mile timer (ui_perf.cpp)
+//  - SoC arc "(" and power arc ")" around speed, ODO / TRIP / RANGE,
+//    the SoC and kW readouts and PRND between the arcs' feet
+//  - efficiency pane (ui_eco.cpp)
+//  - right panel: clock and status block on top, nav and REGEN below
 //
-//  ┌──────────────┬──┬──────────────────────┬──┬────────────┐
-//  │ 5× half-arc  │S │                      │P │ Efficiency │
-//  │ meter gauges │O │    157  km/h          │W │ Trip kWh  │
-//  │ inv/mot/bat  │C │    D  PRND            │R │ Range     │
-//  │ pack V/A     │  │                      │  │ 12V aux   │
-//  ├──────────────┴──┴──────────────────────┴──┴────────────┤
-//  │  CAN 500kbps            ESP32-P4 | M5Stack Tab5    ●   │
-//  └──────────────────────────────────────────────────────────┘
-//
-//  Left/right panels have large inner border-radius for bracket effect.
-//  Meter gauges: half-circle arc + colored zone arcs + needle line.
-//  SOC arc:   "(" shape left of speed. fills CW. cyan≥50% amber 21-49% red≤20%.
-//  Power arc: ")" shape right of speed. zero=center, orange=drive, green=regen.
+//  SoC arc fills bottom to top, blue to white, red below 21%. Power arc
+//  is zero at its middle: drive lights upward in orange, regen downward
+//  in green.
 // =============================================================
 
 #include "dashboard_ui.h"
@@ -75,7 +71,7 @@ static lv_obj_t *s_lte_bar[4];	  // LTE signal bars (no modem yet: dim)
 static lv_obj_t *s_lbl_odo_val = NULL;
 static lv_obj_t *s_lbl_trip_odo_val = NULL;
 
-// ── ui_home_create ────────────────────────────────────────────────────────
+// -- ui_home_create --------------------------------------------------------
 void
 ui_home_create(lv_obj_t *scr)
 {
@@ -86,9 +82,9 @@ ui_home_create(lv_obj_t *scr)
 
 	const lv_coord_t W = LCD_H_RES;
 	const lv_coord_t H = LCD_V_RES;
-	const lv_coord_t MAIN_H = H; // full height — bottom tab bar removed
+	const lv_coord_t MAIN_H = H;
 
-	// ── Left panel — bracket shape via radius on inner-top and inner-bottom corners
+	// -- Left panel - bracket shape via radius on inner-top and inner-bottom corners
 	lv_obj_t *left = lv_obj_create(scr);
 	lv_obj_set_pos(left, 0, 0);
 	lv_obj_set_size(left, LEFT_W, MAIN_H);
@@ -100,7 +96,7 @@ ui_home_create(lv_obj_t *scr)
 	lv_obj_clear_flag(left, LV_OBJ_FLAG_SCROLLABLE);
 	lv_obj_add_flag(left, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
 
-	// Meters are children of left panel — coords relative to left panel
+	// Meters are children of left panel - coords relative to left panel
 	lv_coord_t meter_cx = LEFT_W / 2;
 	lv_coord_t meter_spacing = (MAIN_H - 20) / 7;
 	lv_coord_t cy0 = meter_spacing / 2 + 8; // arc top clear of the edge
@@ -111,9 +107,9 @@ ui_home_create(lv_obj_t *scr)
 	    153, "Motor");
 	make_meter(&s_bat_meter, left, meter_cx, cy0 + 2 * meter_spacing, 126,
 	    153, "HV Battery");
-	// Pack V: range 290-450V = 160V = 180°
-	// Zones: 290-299 (10°)=red, 300-340 (45°)=orange, 341-430 (100°)=green, 430-450 (22°)=red
-	// green_end=10°, yellow_end=55° passed to make_meter; arc_red resized + extra arc added
+	// Pack V: range 290-450V = 160V = 180 deg
+	// Zones: 290-299 (10 deg)=red, 300-340 (45 deg)=orange, 341-430 (100 deg)=green, 430-450 (22 deg)=red
+	// green_end=10 deg, yellow_end=55 deg passed to make_meter; arc_red resized + extra arc added
 	make_meter(&s_pv_meter, left, meter_cx, cy0 + 3 * meter_spacing, 10, 55,
 	    "Pack V");
 	meter_volt_zones(&s_pv_meter, left, meter_cx, cy0 + 3 * meter_spacing,
@@ -142,21 +138,15 @@ ui_home_create(lv_obj_t *scr)
 	make_meter(&s_dcdc_meter, left, meter_cx, cy0 + 6 * meter_spacing, 135,
 	    158, "12V Amps");
 
-	// ── SOC arc — "(" shape ───────────────────────────────────────────────
-	// Arc center is placed to the RIGHT of left panel edge so only the
-	// left-curving inner portion is visible on screen.
-	// LVGL arc: 0=right/3-o'clock, goes CW.
-	// For a "(" shape we need the arc to sweep from ~top-left to bottom-left.
-	// Center at (LEFT_W + ARC_R, MAIN_H/2), radius ARC_R.
-	// Sweep from 120° to 240° (CW) = left-facing 120° arc.
-	// 50% thicker than SVG sketch: stroke width = 21
-	// ARC_R, ARC_W, ARC_START, ARC_END from dashboard_layout.h
+	// -- SoC arc, "(" --
+	// Center ARC_INSET right of the left panel, so only the left-facing
+	// part shows: ARC_START..ARC_END (LVGL degrees, 0 = 3 o'clock, CW).
 
 	lv_coord_t soc_cx =
-	    LEFT_W + ARC_INSET; // center x — off right edge of left panel
-	lv_coord_t soc_cy = MAIN_H / 2; // center y — vertical midpoint
+	    LEFT_W + ARC_INSET; // center x - off right edge of left panel
+	lv_coord_t soc_cy = MAIN_H / 2; // center y - vertical midpoint
 
-	// Comb container — holds both arcs' ticks; single handle for the stale fade.
+	// Comb container - holds both arcs' ticks; single handle for the stale fade.
 	// Full main area, transparent, overflow visible (ticks sit at arc radius).
 	s_arc_combs = lv_obj_create(scr);
 	lv_obj_set_pos(s_arc_combs, 0, 0);
@@ -168,7 +158,7 @@ ui_home_create(lv_obj_t *scr)
 	lv_obj_clear_flag(s_arc_combs, LV_OBJ_FLAG_CLICKABLE);
 	lv_obj_clear_flag(s_arc_combs, LV_OBJ_FLAG_SCROLLABLE);
 
-	// SOC comb — radial ticks along the "(" arc. Unlit ticks form the track;
+	// SOC comb - radial ticks along the "(" arc. Unlit ticks form the track;
 	// update lights ticks bottom->top; a longer white marker rides the level.
 	s_soc_comb = ui_comb_create(s_arc_combs, soc_cx, soc_cy, ARC_R, ARC_W,
 	    ARC_START, ARC_END, SOC_TICKS, 10);
@@ -176,7 +166,7 @@ ui_home_create(lv_obj_t *scr)
 	// SoC readout inside the bottom of the arc, clear of the needle tip's sweep.
 	s_lbl_soc_pct = make_readout(scr, "SoC", soc_cx - 20, soc_cy + 160);
 
-	// ── Center ────────────────────────────────────────────────────────────
+	// -- Center ------------------------------------------------------------
 	const lv_coord_t CTR_X = LEFT_W + 30;
 	const lv_coord_t CTR_W = W - RIGHT_W - 30 - CTR_X;
 	lv_obj_t *ctr = lv_obj_create(scr);
@@ -195,9 +185,8 @@ ui_home_create(lv_obj_t *scr)
 	    &lv_font_montserrat_18);
 	lv_obj_align(unit, LV_ALIGN_CENTER, 0, 22);
 
-	// PRND labels moved to right panel — see below
 
-	// ── Odometer / Trip ───────────────────────────────────────────────────
+	// -- Odometer / Trip ---------------------------------------------------
 	{
 		lv_obj_t *h =
 		    make_label(ctr, "ODO", CLR_CYAN, &lv_font_montserrat_18);
@@ -231,7 +220,7 @@ ui_home_create(lv_obj_t *scr)
 	    &lv_font_montserrat_18);
 	lv_obj_align(s_lbl_range, LV_ALIGN_CENTER, 30, 126);
 
-	// Cruise indicator — sits above PRND row, hidden until active
+	// Cruise indicator - sits above PRND row, hidden until active
 	s_lbl_cruise_st =
 	    make_label(ctr, "", CLR_TEXT_DIM, &lv_font_montserrat_14);
 	lv_obj_align(s_lbl_cruise_st, LV_ALIGN_BOTTOM_MID, -40, -70);
@@ -239,15 +228,13 @@ ui_home_create(lv_obj_t *scr)
 	s_lbl_cruise = make_label(ctr, "", CLR_CYAN, &lv_font_montserrat_24);
 	lv_obj_align(s_lbl_cruise, LV_ALIGN_BOTTOM_MID, 20, -66);
 
-	// ── Power arc — ")" shape ─────────────────────────────────────────────
-	// Mirror of SOC arc. Center to the LEFT of right panel edge.
-	// Sweep from 300° to 60° (CW) = right-facing 120° arc.
-	// PWR_ARC_START, PWR_ARC_END from dashboard_layout.h
+	// -- Power arc, ")" --
+	// Mirror of the SoC arc: center ARC_INSET left of the right panel.
 
 	lv_coord_t pwr_cx = W - RIGHT_W - ARC_INSET;
 	lv_coord_t pwr_cy = MAIN_H / 2;
 
-	// Power comb — radial ticks along the ")" arc. a0..a0+160 crosses 0° (=360°)
+	// Power comb - radial ticks along the ")" arc. a0..a0+160 crosses 0 deg (=360 deg)
 	// at the midpoint, so tick PWR_TICKS/2 is the center/zero: drive lights
 	// upward (orange), regen downward (green); a longer white marker rides it.
 	s_pwr_comb = ui_comb_create(s_arc_combs, pwr_cx, pwr_cy, ARC_R, ARC_W,
@@ -261,7 +248,7 @@ ui_home_create(lv_obj_t *scr)
 	ui_launch_create(scr, LEFT_W + 60, 475, 250);
 	ui_eco_create(scr, W - RIGHT_W - 60 - 250, 250);
 
-	// ── Right panel ───────────────────────────────────────────────────────
+	// -- Right panel -------------------------------------------------------
 	lv_obj_t *right = lv_obj_create(scr);
 	lv_obj_set_pos(right, W - RIGHT_W, 0);
 	lv_obj_set_size(right, RIGHT_W, MAIN_H);
@@ -372,8 +359,6 @@ ui_home_create(lv_obj_t *scr)
 		lv_obj_set_style_text_color(s_lbl_prnd[0], CLR_CYAN, 0);
 	}
 
-	// (bottom tab bar removed — navigation is the 🏠 ◀ ▶ cluster added below;
-	//  MAIN_H now spans full height so the combs aren't cut off.)
 	prv_add_arrow_nav(scr);
 	ui_regen_button_create(scr);
 }
@@ -424,14 +409,14 @@ prv_clock_update(void)
 	lv_label_set_text(s_lbl_date, buf);
 }
 
-// ── ui_home_update ────────────────────────────────────────────────────────
+// -- ui_home_update --------------------------------------------------------
 void
 ui_home_update(const DashData *d)
 {
 	char buf[32];
 
-	// ── CAN staleness dim ─────────────────────────────────────────────────
-	// g_dash values FREEZE when frames stop (held, not zeroed — see the CAN read
+	// -- CAN staleness dim -------------------------------------------------
+	// g_dash values FREEZE when frames stop (held, not zeroed - see the CAN read
 	// loop in main_linux.cpp), so on a stale/dropped feed the numbers already hold;
 	// we just dim the primary readouts by opacity to signal "held, not live". The
 	// CAN dot (green<2s / amber<10s / red) conveys the severity; this is the cluster.
@@ -454,7 +439,7 @@ ui_home_update(const DashData *d)
 		}
 	}
 
-	// ── Meter gauge update helper ─────────────────────────────────────────
+	// -- Meter gauge update helper -----------------------------------------
 	// Updates needle position and value label; only calls set_style on color change
 	// `stale` greys the readout: on GS450H the inverter-sourced motor/heatsink
 	// temps are only meaningful while running, so dim them when opmode==Off.
@@ -487,7 +472,7 @@ ui_home_update(const DashData *d)
 	static lv_color_t lc_inv = {0}, lc_mot = {0}, lc_bat = {0};
 	static lv_color_t lc_pv = {0}, lc_pa = {0};
 
-	// Temp meters: scale 0-150°C. Motor/inverter grey out when the VCU is Off.
+	// Temp meters: scale 0-150 C. Motor/inverter grey out when the VCU is Off.
 	bool temp_stale = (d->vcu_opmode == 0);
 	uptemp(&s_inv_meter, d->inverter_temp_c, 0, 150, WARN_INV_TEMP_C,
 	    CRIT_INV_TEMP_C, &lc_inv, temp_stale);
@@ -496,7 +481,7 @@ ui_home_update(const DashData *d)
 	uptemp(&s_bat_meter, d->batt_temp_c, 0, 60, WARN_BATT_TEMP_C,
 	    CRIT_BATT_TEMP_C, &lc_bat, false);
 
-	// Pack voltage meter: scale 300-420V
+	// Pack voltage meter: scale 290-450 V
 	{
 		float pct = (d->pack_volts - 290.0f) / 160.0f;
 		update_needle(&s_pv_meter, pct);
@@ -568,10 +553,8 @@ ui_home_update(const DashData *d)
 		}
 	}
 
-	// ── SOC arc ───────────────────────────────────────────────────────────
-	// Arc sweeps from ARC_START(120°) to ARC_END(240°) = 120° total.
-	// Fill from start(120°) upward: 0%=empty, 100%=full 120° sweep.
-	// Lit ticks ramp deep blue -> near white along the whole arc; below 21%
+	// -- SoC arc --
+	// Ticks light from the bottom. Lit ticks ramp deep blue -> near white along the whole arc; below 21%
 	// the fill goes red. The white needle rides the top of the fill.
 	float soc_f = d->soc_pct / 100.0f;
 	if (soc_f < 0.0f)
@@ -612,11 +595,11 @@ ui_home_update(const DashData *d)
 		    pf_ms);
 	}
 
-	// ── Speed ─────────────────────────────────────────────────────────────
+	// -- Speed -------------------------------------------------------------
 	snprintf(buf, sizeof(buf), "%d", (int)SPEED_TO_DISPLAY(d->speed));
 	lv_label_set_text(s_lbl_speed, buf);
 
-	// ── Gear ──────────────────────────────────────────────────────────────
+	// -- Gear --------------------------------------------------------------
 	// Optimistic gear ack, matching the M5Dial JLR shifter
 	// (m5dial-jlr1-shifter): the Zombie has no dedicated gear-ack broadcast,
 	// so a selection is treated as acked GEAR_ACK_MS after it changes. Cyan =
@@ -672,15 +655,13 @@ ui_home_update(const DashData *d)
 		last_boxed = boxed;
 	}
 
-	// ── Range + motor-config badges (VCU read-back; long-press to change) ──
+	// -- Range + motor-config badges (VCU read-back; long-press to change) --
 	prv_mode_badges_update(d->hl_mode, d->mg_mode);
 	prv_clock_update();
 
-	// ── Power arc ─────────────────────────────────────────────────────────
-	// Arc sweeps PWR_ARC_START(300°) to PWR_ARC_END(60°) = 120° total.
-	// Zero at arc midpoint (300+60°/2 = 330°... wraps = center at 0°/360°).
-	// Drive (+kW): fills upper half from center toward PWR_ARC_END(60°).
-	// Regen (-kW): fills lower half from center toward PWR_ARC_START(300°).
+	// -- Power arc --
+	// Zero at the middle tick; drive (+kW) fills the upper half, regen
+	// (-kW) the lower, both from the middle out. Full scale = PWR_FULL kW.
 	float kw = d->power_kw;
 	float kw_frac = fabsf(kw) / PWR_FULL;
 	if (kw_frac > 1.0f)
@@ -710,7 +691,7 @@ ui_home_update(const DashData *d)
 	snprintf(buf, sizeof(buf), "%+d", (int)kw);
 	lv_label_set_text(s_lbl_pwr_val, buf);
 
-	// ── Odometer ──────────────────────────────────────────────────────────
+	// -- Odometer ----------------------------------------------------------
 	snprintf(buf, sizeof(buf), "%.1f %s",
 	    DIST_TO_DISPLAY(d->odo_total_miles), UNITS_DIST_LABEL);
 	lv_label_set_text(s_lbl_odo_val, buf);
@@ -718,7 +699,7 @@ ui_home_update(const DashData *d)
 	    UNITS_DIST_LABEL);
 	lv_label_set_text(s_lbl_trip_odo_val, buf);
 
-	// ── CAN + WiFi status indicators ──────────────────────────────────────
+	// -- CAN + WiFi status indicators --------------------------------------
 	{
 		uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
 		// Per-bus CAN liveness (each icon keyed on its own interface's last frame):
@@ -755,9 +736,9 @@ ui_home_update(const DashData *d)
 			last_wifi_ok = wifi_ok;
 		}
 #ifdef __linux__
-		// read-only-root health: warn (⚠) if the eMMC is unlocked. Root "/" is a
+		// read-only-root health: warn ((!)) if the eMMC is unlocked. Root "/" is a
 		// tmpfs overlay (always rw); the real disk is the ro lower at /mnt/ro, so
-		// check THAT — rw there = someone left it unlocked after an upload.
+		// check THAT - rw there = someone left it unlocked after an upload.
 		{
 			static int32_t last_rw = -1;
 			static uint32_t rw_next_ms = 0;
@@ -782,7 +763,7 @@ ui_home_update(const DashData *d)
 #endif
 	}
 
-	// ── Cruise control ────────────────────────────────────────────────────
+	// -- Cruise control ----------------------------------------------------
 	{
 		uint8_t cs = d->cruise_state;
 		if (cs == CRUISE_CC_NONE || cs == CRUISE_CC_CANCEL) {

@@ -1,15 +1,15 @@
 // =============================================================
-//  sdo_manager.h — CANopen SDO client for ZombieVerter VCU
+//  sdo_manager.h - CANopen SDO client for ZombieVerter VCU
 //
 //  Supports:
-//    - Expedited read/write (normal params, ×32 fixed-point)
+//    - Expedited read/write (normal params, x32 fixed-point)
 //    - Segmented upload (index 0x5001 = full param schema JSON)
 //
 //  ZombieVerter specifics:
-//    TX CAN ID: 0x603  (P4 → VCU)
-//    RX CAN ID: 0x583  (VCU → P4)
+//    TX CAN ID: 0x603  (P4 -> VCU)
+//    RX CAN ID: 0x583  (VCU -> P4)
 //    Node ID:   3
-//    Values:    fixed-point ×32 (divide by 32.0f for display)
+//    Values:    fixed-point x32 (divide by 32.0f for display)
 //    Param index: 0x2100 | (paramId >> 8), subindex = paramId & 0xFF
 // =============================================================
 
@@ -27,7 +27,7 @@
 extern "C" {
 #endif
 
-// ── Protocol constants ────────────────────────────────────────
+// -- Protocol constants ----------------------------------------
 #define SDO_TX_ID 0x603
 #define SDO_RX_ID 0x583
 #define SDO_TIMEOUT_MS 500
@@ -56,7 +56,7 @@ extern "C" {
 #define SDO_PARAMS_INDEX 0x5001
 #define SDO_PARAMS_SUBINDEX 0x00
 
-// ── Request/result types ──────────────────────────────────────
+// -- Request/result types --------------------------------------
 typedef enum {
 	SDO_REQ_READ = 0,
 	SDO_REQ_WRITE,
@@ -66,13 +66,13 @@ typedef enum {
 typedef struct {
 	sdo_req_type_t type;
 	uint16_t param_id; // VCU numeric param ID
-	int32_t value;	   // for writes (already ×32 scaled)
+	int32_t value;	   // for writes (already x32 scaled)
 	bool high_pri;
 } sdo_request_t;
 
 typedef struct {
 	uint16_t param_id;
-	int32_t value; // raw ×32 value from VCU
+	int32_t value; // raw x32 value from VCU
 	float value_f; // divided by 32.0f
 	bool success;
 	bool is_write;
@@ -81,21 +81,21 @@ typedef struct {
 
 typedef void (*sdo_result_cb_t)(const sdo_result_t *result, void *ctx);
 
-// ── Segmented upload callback ─────────────────────────────────
+// -- Segmented upload callback ---------------------------------
 // Called when full param schema JSON has been downloaded.
 // json is null-terminated, caller must NOT free it (valid until next fetch).
 typedef void (*sdo_seg_upload_cb_t)(const char *json, size_t len, void *ctx);
 
-// ── Public API ────────────────────────────────────────────────
+// -- Public API ------------------------------------------------
 esp_err_t sdo_manager_init(sdo_result_cb_t result_cb, void *result_ctx);
 
-// Queue an expedited read — result delivered via result_cb
+// Queue an expedited read - result delivered via result_cb
 bool sdo_read(uint16_t param_id, bool high_pri);
 
-// Queue an expedited write (value in human units — we scale ×32)
+// Queue an expedited write (value in human units - we scale x32)
 bool sdo_write(uint16_t param_id, float value, bool high_pri);
 
-// Trigger segmented upload of param schema — cb called when complete
+// Trigger segmented upload of param schema - cb called when complete
 bool sdo_fetch_params(sdo_seg_upload_cb_t cb, void *ctx);
 
 // Feed incoming CAN frame to SDO manager (call from can_rx_task)

@@ -1,5 +1,5 @@
 // =============================================================
-//  dashboard_layout.h — Layout selector
+//  dashboard_layout.h - Layout selector
 //  Include this in dashboard_ui.cpp instead of hardcoded values.
 //
 //  DISPLAY_TARGET is set in platformio.ini build_flags:

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // =============================================================
-//  esp_err.h — minimal Linux shim
+//  esp_err.h - minimal Linux shim
 //
 //  Some reused headers that sit next to the shared .cpp files
 //  (e.g. src/wifi_manager.h) get picked up by quote-include before

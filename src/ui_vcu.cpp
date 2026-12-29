@@ -15,7 +15,7 @@
 
 static lv_obj_t *s_scr_vcu = NULL;
 
-// ── Status screen: clean live-values grid, fed from g_dash (CAN) ─────────
+// -- Status screen: clean live-values grid, fed from g_dash (CAN) ---------
 enum {
 	ST_SOC,
 	ST_SPEED,
@@ -39,7 +39,7 @@ static const char *st_name[ST_N] = {"SOC", "SPEED", "POWER", "PACK V", "PACK A",
     "TRIP", "CAN LOAD"};
 static lv_obj_t *s_st_val[ST_N];
 
-// ── Regen limit slider (guarded live-tune of ZombieVerter regenmax #61) ──────
+// -- Regen limit slider (guarded live-tune of ZombieVerter regenmax #61) ------
 // Regen is the truck's PRIMARY decel right now (no service brakes yet), so this
 // widget is deliberately guarded: a FLOOR so you can't weaken braking past
 // -10%, and it applies ONLY on finger-release (not during drag). Park-test only.
@@ -143,7 +143,7 @@ ui_regen_button_create(lv_obj_t *screen)
 	prv_regen_btn_refresh();
 }
 
-// While dragging: update the readout only — do NOT touch the VCU.
+// While dragging: update the readout only - do NOT touch the VCU.
 static void
 prv_regen_changed_cb(lv_event_t *e)
 {
@@ -165,12 +165,12 @@ prv_regen_released_cb(lv_event_t *e)
 	lv_obj_set_style_text_color(s_regen_lbl, ok ? CLR_GREEN : CLR_AMBER, 0);
 }
 
-// Platform → UI: the VCU's current regenmax. Boots the slider at the real value;
+// Platform -> UI: the VCU's current regenmax. Boots the slider at the real value;
 // won't yank the knob out from under a finger that's mid-drag.
 extern "C" void
 dashboard_ui_set_regen_current(float pct)
 {
-	int mag = (int)lroundf(-pct); // regenmax is negative → magnitude
+	int mag = (int)lroundf(-pct); // regenmax is negative -> magnitude
 	if (mag < 0)
 		mag = 0;
 	s_regen_live_mag = mag; // regen button: raw, 0 = OFF
@@ -185,7 +185,7 @@ dashboard_ui_set_regen_current(float pct)
 	s_regen_current_mag = mag;
 	s_regen_have_current = true;
 	if (!s_regen_slider)
-		return; // not built yet → applied on build
+		return; // not built yet -> applied on build
 	if (lv_obj_has_state(s_regen_slider, LV_STATE_PRESSED))
 		return; // don't fight a drag
 	lv_slider_set_value(s_regen_slider, mag, LV_ANIM_OFF);
@@ -245,7 +245,7 @@ ui_vcu_screen(void)
 		s_st_val[i] = vl;
 	}
 
-	// ── Regen limit strip: lower band, clear of the right-middle nav cluster ──
+	// -- Regen limit strip: lower band, clear of the right-middle nav cluster --
 	lv_obj_t *rc = lv_obj_create(s_scr_vcu);
 	lv_obj_set_size(rc, LCD_H_RES - NAV_SAFE_RIGHT - 24, 96);
 	lv_obj_align(rc, LV_ALIGN_BOTTOM_LEFT, 12, -12);
@@ -303,9 +303,9 @@ ui_vcu_screen(void)
 	lv_obj_add_event_cb(s_regen_slider, prv_regen_released_cb,
 	    LV_EVENT_RELEASED, NULL);
 
-	// NOTE: no prv_add_home_button() here — that makes the WHOLE screen a
+	// NOTE: no prv_add_home_button() here - that makes the WHOLE screen a
 	// tap-to-home target, which steals taps meant for the slider. This screen is
-	// now interactive; home is still reachable via the 🏠 in the arrow cluster.
+	// now interactive; home is still reachable via the home in the arrow cluster.
 	prv_add_arrow_nav(s_scr_vcu);
 	return s_scr_vcu;
 }
@@ -333,7 +333,7 @@ ui_vcu_update(const DashData *d)
 		snprintf(b, sizeof b, "%.0f %s", DIST_TO_DISPLAY(d->range_dist),
 		    UNITS_DIST_LABEL);
 	lv_label_set_text(s_st_val[ST_RANGE], b);
-	// Motor/inverter temps are inverter-sourced (GS450H) — grey + "--" when Off.
+	// Motor/inverter temps are inverter-sourced (GS450H) - grey + "--" when Off.
 	int t_stale = (d->vcu_opmode == 0);
 	static int last_t_stale = -1;
 	if (t_stale != last_t_stale) {

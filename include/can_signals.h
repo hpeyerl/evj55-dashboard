@@ -3,7 +3,7 @@
 
 #pragma once
 // =============================================================
-//  EV Dashboard — CAN Signal Definitions
+//  EV Dashboard - CAN Signal Definitions
 //  Target: ESP32-P4 + Waveshare 10.1" DSI-Touch-A
 //  Endianness: Intel (Little Endian) throughout
 //  Generated from user-supplied DBC-style signal map
@@ -35,11 +35,11 @@
 #define CAN_ID_VCU2 0x511
 
 // Motor(MG2) RPM -> MPH. GS450H high range, total motor->wheel ratio ~10
-// (MG2 reduction ~2.478 x 4.10 diff), 29in tire. PLACEHOLDER — CALIBRATE vs GPS.
+// (MG2 reduction ~2.478 x 4.10 diff), 29in tire. PLACEHOLDER - CALIBRATE vs GPS.
 #define VCU_RPM_TO_MPH 0.0085f
 
-// Cruise control — Zombieverter cruisespeed + cruisestt
-// CAN IDs TBD — add via oic and update these
+// Cruise control - Zombieverter cruisespeed + cruisestt
+// CAN IDs TBD - add via oic and update these
 #define CAN_ID_CRUISE 0x512 // VCU3: cruisespeed@0/16 + cruisestt@16/8
 
 // ZombieVerter VCU5 (trip recorder extras, zombie_can_map.txt):
@@ -67,70 +67,70 @@
 //  Physical value = (raw * scale) + offset
 // -------------------------------------------------------------
 
-// 0x513  tmpm (motor) — bits 0-15, gain 10 -> scale 0.1, signed, °C
+// 0x513  tmpm (motor) - bits 0-15, gain 10 -> scale 0.1, signed,  C
 #define SIG_MOTOR_TEMP_START 0
 #define SIG_MOTOR_TEMP_LEN 16
 #define SIG_MOTOR_TEMP_SCALE 0.1f
 #define SIG_MOTOR_TEMP_OFFSET 0.0f
 #define SIG_MOTOR_TEMP_SIGNED true
 
-// 0x513  tmphs (inverter heatsink) — bits 16-31, gain 10 -> scale 0.1, signed, °C
+// 0x513  tmphs (inverter heatsink) - bits 16-31, gain 10 -> scale 0.1, signed,  C
 #define SIG_INV_TEMP_START 16
 #define SIG_INV_TEMP_LEN 16
 #define SIG_INV_TEMP_SCALE 0.1f
 #define SIG_INV_TEMP_OFFSET 0.0f
 #define SIG_INV_TEMP_SIGNED true
 
-// 0x513  tmpaux (Zombie analog aux/ambient) — bits 32-47, gain 10 -> scale 0.1, signed
+// 0x513  tmpaux (Zombie analog aux/ambient) - bits 32-47, gain 10 -> scale 0.1, signed
 #define SIG_AUX_TEMP_START 32
 #define SIG_AUX_TEMP_LEN 16
 #define SIG_AUX_TEMP_SCALE 0.1f
 #define SIG_AUX_TEMP_OFFSET 0.0f
 #define SIG_AUX_TEMP_SIGNED true
 
-// 0x257  Speed — bits 0-15, scale 0.1, signed, MPH
+// 0x257  Speed - bits 0-15, scale 0.1, signed, MPH
 #define SIG_SPEED_START 0
 #define SIG_SPEED_LEN 16
 #define SIG_SPEED_SCALE 0.1f
 #define SIG_SPEED_OFFSET 0.0f
 #define SIG_SPEED_SIGNED true
 
-// 0x356  Pack Voltage — bits 0-15, scale 0.01, unsigned, V
+// 0x356  Pack Voltage - bits 0-15, scale 0.01, unsigned, V
 #define SIG_PACK_VOLTS_START 0
 #define SIG_PACK_VOLTS_LEN 16
 #define SIG_PACK_VOLTS_SCALE 0.01f
 #define SIG_PACK_VOLTS_OFFSET 0.0f
 #define SIG_PACK_VOLTS_SIGNED false
 
-// 0x356  Pack Current — bits 16-31, scale 0.1, signed, A
+// 0x356  Pack Current - bits 16-31, scale 0.1, signed, A
 #define SIG_PACK_AMPS_START 16
 #define SIG_PACK_AMPS_LEN 16
 #define SIG_PACK_AMPS_SCALE 0.1f
 #define SIG_PACK_AMPS_OFFSET 0.0f
 #define SIG_PACK_AMPS_SIGNED true
 
-// 0x356  Battery Temp — bits 32-47, scale 0.1, signed, °C
+// 0x356  Battery Temp - bits 32-47, scale 0.1, signed,  C
 #define SIG_BATT_TEMP_START 32
 #define SIG_BATT_TEMP_LEN 16
 #define SIG_BATT_TEMP_SCALE 0.1f
 #define SIG_BATT_TEMP_OFFSET 0.0f
 #define SIG_BATT_TEMP_SIGNED true
 
-// 0x355  State of Charge — bits 0-15, scale 1, unsigned, %
+// 0x355  State of Charge - bits 0-15, scale 1, unsigned, %
 #define SIG_SOC_START 0
 #define SIG_SOC_LEN 16
 #define SIG_SOC_SCALE 1.0f
 #define SIG_SOC_OFFSET 0.0f
 #define SIG_SOC_SIGNED false
 
-// 0x210  12V Aux Battery — bits 32-47, scale 0.1, unsigned, V
+// 0x210  12V Aux Battery - bits 32-47, scale 0.1, unsigned, V
 #define SIG_AUX_VOLTS_START 32
 #define SIG_AUX_VOLTS_LEN 16
 #define SIG_AUX_VOLTS_SCALE 0.1f
 #define SIG_AUX_VOLTS_OFFSET 0.0f
 #define SIG_AUX_VOLTS_SIGNED false
 
-// 0x312  Gear — byte[3] upper nibble (bits 7-4), 0=P 1=R 2=N 3=D
+// 0x312  Gear - byte[3] upper nibble (bits 7-4), 0=P 1=R 2=N 3=D
 #define SIG_GEAR_BYTE 3
 #define SIG_GEAR_SHIFT 4
 #define SIG_GEAR_MASK 0x0F
@@ -167,7 +167,7 @@
 #define CRUISE_CC_SET 4
 #define CRUISE_CC_RESUME 8
 
-// cruisespeed is in motor RPM — convert to kph for display
+// cruisespeed is in motor RPM - convert to kph for display
 // Assumes: high gear 1:1, transfer case 1:1, diff 4.10:1, 33" tires
 // kph = rpm * PI * 0.0254 * 33 * 3.6 / (4.10 * 60)
 #define CRUISE_RPM_TO_KPH 0.03862f

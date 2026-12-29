@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // =============================================================
-//  esp_timer.h — Linux shim for the ESP-IDF timer API
+//  esp_timer.h - Linux shim for the ESP-IDF timer API
 //
 //  Lets the portable UI code (dashboard_ui.cpp) call
 //  esp_timer_get_time() unchanged on Linux. Returns microseconds

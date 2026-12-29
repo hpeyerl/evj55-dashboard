@@ -56,7 +56,7 @@ make_rect(lv_obj_t *parent, lv_coord_t x, lv_coord_t y, lv_coord_t w,
 // Create one meter gauge.
 // parent: container object
 // cx, cy: center of the half-circle (flat side at cy, arc opens upward)
-// green_end_deg, yellow_end_deg: arc zone boundaries (0-180°, left=0 right=180)
+// green_end_deg, yellow_end_deg: arc zone boundaries (0-180 deg, left=0 right=180)
 // label: short tag string
 void
 make_meter(Meter *m, lv_obj_t *parent, lv_coord_t cx, lv_coord_t cy,
@@ -66,11 +66,11 @@ make_meter(Meter *m, lv_obj_t *parent, lv_coord_t cx, lv_coord_t cy,
 	lv_coord_t ax = cx - METER_R;
 	lv_coord_t ay = cy - METER_R;
 
-	// Background arc (full 180° sweep, flat bottom)
+	// Background arc (full 180 deg sweep, flat bottom)
 	// In LVGL arc: 0=right, 90=bottom, 180=left, 270=top
 	// Half circle flat-bottom = bg from 180 to 360(=0) going CW
 	// But we want arc that goes from LEFT to RIGHT across the top.
-	// bg_start=180 (left), bg_end=360(=0) (right) → 180° CW sweep
+	// bg_start=180 (left), bg_end=360(=0) (right) -> 180 deg CW sweep
 	lv_obj_t *bg = lv_arc_create(parent);
 	lv_obj_set_pos(bg, ax, ay);
 	lv_obj_set_size(bg, sz, sz);
@@ -84,7 +84,7 @@ make_meter(Meter *m, lv_obj_t *parent, lv_coord_t cx, lv_coord_t cy,
 	lv_obj_remove_style(bg, NULL, LV_PART_KNOB);
 	lv_obj_clear_flag(bg, LV_OBJ_FLAG_CLICKABLE);
 
-	// Green zone arc (from 180° toward right by green_end degrees)
+	// Green zone arc (from 180 deg toward right by green_end degrees)
 	int16_t g_end = 180 + green_end;
 	lv_obj_t *ag = lv_arc_create(parent);
 	lv_obj_set_pos(ag, ax, ay);
@@ -208,19 +208,8 @@ meter_volt_zones(Meter *m, lv_obj_t *parent, lv_coord_t cx, lv_coord_t cy,
 	make_zone_arc(parent, cx, cy, g_end, 358, CLR_RED);
 }
 
-// Update needle angle for a meter.
-// pct: 0.0 (left/min) to 1.0 (right/max)
-// Needle at pct=0 points left (270° in LVGL = pointing up when flat-bottom arc)
-// Actually: flat-bottom arc left edge = 180°, right edge = 360°
-// pct=0 → angle 270° (pointing straight up-left)
-// pct=0.5 → angle 270° (pointing straight up)
-// Wait — let's think in terms of the needle rotation:
-// Arc goes from 180° (left) to 360°(right) = 180° sweep
-// pct=0 → needle points at 180° = left side = angle from vertical = -90°
-// pct=1 → needle points at 360° = right side = angle from vertical = +90°
-// pct=0.5 → needle points at 270° = straight up = angle 0°
-// transform_angle in LVGL is in tenths of degrees, 0=pointing up
-// At pct: needle_angle = (pct - 0.5) * 180 degrees
+// Point a meter's needle: pct 0 = left end, 0.5 = straight up, 1 = right
+// end (rotation (pct - 0.5) x 180 deg from vertical; LVGL takes tenths).
 void
 update_needle(Meter *m, float pct)
 {

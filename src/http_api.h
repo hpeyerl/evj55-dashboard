@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // =============================================================
-//  http_api.h — tiny HTTP control/status API for the Linux dashboard
+//  http_api.h - tiny HTTP control/status API for the Linux dashboard
 // =============================================================
 #pragma once
 #ifdef __cplusplus

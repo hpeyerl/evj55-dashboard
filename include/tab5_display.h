@@ -1,12 +1,12 @@
 // =============================================================
-//  tab5_display.h — M5Stack Tab5 Display + Touch Backend
+//  tab5_display.h - M5Stack Tab5 Display + Touch Backend
 //
-//  Internal backend — do NOT include this from app code.
+//  Internal backend - do NOT include this from app code.
 //  Include display_driver.h instead.
 //
-//  Panel:  ST7123 MIPI-DSI, 2-lane, portrait 720×1280
+//  Panel:  ST7123 MIPI-DSI, 2-lane, portrait 720x1280
 //  Touch:  ST7123 combined touch, I2C 0x55
-//  LVGL:   landscape 1280×720 (PPA-rotated in flush cb)
+//  LVGL:   landscape 1280x720 (PPA-rotated in flush cb)
 // =============================================================
 
 #pragma once

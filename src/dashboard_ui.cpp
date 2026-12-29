@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // =============================================================
-//  dashboard_ui.cpp — EV Dashboard LVGL UI: screen management and
+//  dashboard_ui.cpp - EV Dashboard LVGL UI: screen management and
 //  navigation. Screens: ui_home.cpp, ui_vcu.cpp, ui_bms.cpp; settings
 //  below. Shared builders: ui_widgets.cpp.
 // =============================================================
@@ -11,7 +11,7 @@
 #include "dashboard_ui_priv.h"
 #include "lvgl.h"
 
-// ── Screen management ────────────────────────────────────────
+// -- Screen management ----------------------------------------
 static lv_obj_t *s_scr_home = NULL;
 static lv_obj_t *s_scr_settings = NULL;
 static lv_obj_t *s_scr_vcu = NULL;
@@ -20,7 +20,7 @@ static lv_display_t *s_disp = NULL;
 static volatile dash_screen_t s_pending_screen = DASH_SCREEN_HOME;
 static volatile bool s_screen_change_req = false;
 
-// Nav-bar button tap → switch screen. user_data is the dash_screen_t index
+// Nav-bar button tap -> switch screen. user_data is the dash_screen_t index
 // (HOME=0, SETTINGS=1, STATUS=2), matching nav_labels order.
 static void
 prv_nav_tap_cb(lv_event_t *e)
@@ -29,7 +29,7 @@ prv_nav_tap_cb(lv_event_t *e)
 	dashboard_ui_set_screen((dash_screen_t)scr);
 }
 
-// ── dashboard_ui_create ───────────────────────────────────────────────────
+// -- dashboard_ui_create ---------------------------------------------------
 void
 dashboard_ui_create(lv_display_t *disp)
 {
@@ -40,11 +40,11 @@ dashboard_ui_create(lv_display_t *disp)
 }
 static void prv_ensure_settings_screen(void);
 
-// ── dashboard_ui_update ───────────────────────────────────────────────────
+// -- dashboard_ui_update ---------------------------------------------------
 void
 dashboard_ui_update(const DashData *d)
 {
-	// ── Pending screen switch (set from httpd task via dashboard_ui_set_screen) ─
+	// -- Pending screen switch (set from httpd task via dashboard_ui_set_screen) -
 	if (s_screen_change_req) {
 		s_screen_change_req = false;
 		switch (s_pending_screen) {
@@ -72,19 +72,19 @@ dashboard_ui_update(const DashData *d)
 
 	ui_home_update(d);
 
-	// ── Status screen live values (cheap; no-ops until that screen is built) ─
+	// -- Status screen live values (cheap; no-ops until that screen is built) -
 	ui_vcu_update(d);
 #ifdef BMS_SCREEN
 	ui_bms_update(); // no-op until BMS screen built
 #endif
 
-	// ── Invalidate ────────────────────────────────────────────────────────
+	// -- Invalidate --------------------------------------------------------
 	lv_obj_invalidate(lv_screen_active());
 }
 
-// ── Screen switch implementation ──────────────────────────────
+// -- Screen switch implementation ------------------------------
 // Give a sub-screen a way back HOME: the whole screen is tap-to-return
-// (robust against z-order/hit-test quirks), plus a visible ◀ HOME button.
+// (robust against z-order/hit-test quirks), plus a visible prev HOME button.
 // Prev/next screen cycling for the far-right arrow buttons.
 static void
 prv_nav_arrow_cb(lv_event_t *e)
@@ -93,7 +93,7 @@ prv_nav_arrow_cb(lv_event_t *e)
 	if (dir == 0) {
 		dashboard_ui_set_screen(DASH_SCREEN_HOME);
 		return;
-	} // 🏠
+	} // home
 #ifdef BMS_SCREEN
 	static const dash_screen_t order[] = {DASH_SCREEN_HOME, DASH_SCREEN_VCU,
 	    DASH_SCREEN_BMS, DASH_SCREEN_SETTINGS};
@@ -113,7 +113,7 @@ prv_nav_arrow_cb(lv_event_t *e)
 	dashboard_ui_set_screen(order[idx]);
 }
 
-// Two thumb-friendly ◀ ▶ buttons at far-right-middle to cycle screens.
+// Two thumb-friendly prev next buttons at far-right-middle to cycle screens.
 void
 prv_add_arrow_nav(lv_obj_t *screen)
 {
@@ -159,8 +159,8 @@ prv_add_arrow_nav(lv_obj_t *screen)
 void
 prv_add_home_button(lv_obj_t *screen)
 {
-	// No visible top-left button (unreachable when steering-wheel-mounted — the
-	// 🏠 in the right-middle nav cluster replaces it). Keep tap-anywhere-home as
+	// No visible top-left button (unreachable when steering-wheel-mounted - the
+	// home in the right-middle nav cluster replaces it). Keep tap-anywhere-home as
 	// a bonus reachability fallback on the (non-interactive) sub-screens.
 	lv_obj_add_flag(screen, LV_OBJ_FLAG_CLICKABLE);
 	lv_obj_add_event_cb(screen, prv_nav_tap_cb, LV_EVENT_CLICKED,
@@ -190,7 +190,7 @@ prv_ensure_settings_screen(void)
 extern "C" void
 dashboard_ui_set_screen(dash_screen_t screen)
 {
-	// Queue the screen switch — actual LVGL call happens in dashboard_ui_update()
+	// Queue the screen switch - actual LVGL call happens in dashboard_ui_update()
 	// on the UI task, since LVGL is not thread-safe.
 	s_pending_screen = screen;
 	s_screen_change_req = true;
@@ -202,7 +202,7 @@ dashboard_ui_get_screen(void)
 	return s_cur_screen;
 }
 
-// ── C-compatible g_dash getters (used by status_page.c) ──────
+// -- C-compatible g_dash getters (used by status_page.c) ------
 extern "C" {
 float
 dash_get_speed(void)

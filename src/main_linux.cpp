@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // =============================================================
-//  main_linux.c — EV Dashboard, Linux/Pi5 prototype entry point
+//  main_linux.c - EV Dashboard, Linux/Pi5 prototype entry point
 //
 //  Reuses the portable LVGL UI (../src/dashboard_ui.cpp) unchanged.
 //  Replaces the ESP-IDF FreeRTOS/TWAI main with:
@@ -144,7 +144,7 @@ dashboard_vcu_set_param(uint16_t param_id, float value)
 {
 	int32_t raw = (int32_t)(value * 32.0f);
 	if (s_can_tx_fd < 0) {
-		printf("VCU set param %u = %.1f (raw %d): no CAN — not sent\n",
+		printf("VCU set param %u = %.1f (raw %d): no CAN - not sent\n",
 		    param_id, value, raw);
 		return false;
 	}
@@ -256,11 +256,11 @@ main(int argc, char **argv)
 			printf("touch: %s\n", touch_dev);
 		} else
 			fprintf(stderr,
-			    "warning: lv_evdev_create(%s) failed — running without touch\n",
+			    "warning: lv_evdev_create(%s) failed - running without touch\n",
 			    touch_dev);
 	} else {
 		printf(
-		    "touch: (none — pass event device as arg 2 to enable)\n");
+		    "touch: (none - pass event device as arg 2 to enable)\n");
 	}
 
 	// --- build the dashboard UI ---
@@ -291,7 +291,7 @@ main(int argc, char **argv)
 		(sim_enabled ? "SIM (sine-wave demo)" :
 			       "waiting for CAN (blank until can0 is up)"));
 	// If CAN isn't up yet (the interface is often brought up by systemd AFTER this
-	// process starts — a boot race), keep retrying ~1 Hz and switch over the instant
+	// process starts - a boot race), keep retrying ~1 Hz and switch over the instant
 	// it appears, instead of being stuck for the whole session.
 	uint32_t can_retry_t0 = millis_cb();
 	// Trip recorder: CSV per trip on the SD card (off if the dir is missing).

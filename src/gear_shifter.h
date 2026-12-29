@@ -1,5 +1,5 @@
 // =============================================================
-//  gear_shifter.h — CAN PRND gear shift transmitter
+//  gear_shifter.h - CAN PRND gear shift transmitter
 //
 //  Sends CAN 0x312 at 20 ms while a gear is selected.
 //  Format mirrors the JLR G1 M5Dial shifter:

@@ -1,5 +1,5 @@
 // =============================================================
-//  vss_sensor.h — Vehicle Speed Sensor, GPIO pulse counting
+//  vss_sensor.h - Vehicle Speed Sensor, GPIO pulse counting
 //
 //  Reed switch VSS: switch between GPIO pin and GND.
 //  GPIO configured INPUT + PULLUP. Interrupt on NEGEDGE
@@ -9,7 +9,7 @@
 //  http://ev-dashboard.local/vss
 //
 //  Output: calls vss_get_mph() from ui_task to read speed.
-//  Thread-safe — uses single-slot FreeRTOS queue internally.
+//  Thread-safe - uses single-slot FreeRTOS queue internally.
 //
 //  Pin default: override via -DVSS_PULSE_PIN=N in platformio.ini
 // =============================================================
@@ -21,27 +21,27 @@
 extern "C" {
 #endif
 
-// ── Default pin — override in platformio.ini ──────────────────
+// -- Default pin - override in platformio.ini ------------------
 #ifndef VSS_PULSE_PIN
 #define VSS_PULSE_PIN 10
 #endif
 
-// ── Stale timeout — declare speed=0 if no pulse for this long ─
+// -- Stale timeout - declare speed=0 if no pulse for this long -
 #ifndef VSS_STALE_TIMEOUT_US
 #define VSS_STALE_TIMEOUT_US 2000000ULL // 2 seconds
 #endif
 
-// ── Implausible speed filter ──────────────────────────────────
+// -- Implausible speed filter ----------------------------------
 #ifndef VSS_MAX_PLAUSIBLE_MPH
 #define VSS_MAX_PLAUSIBLE_MPH 160.0f
 #endif
 
-// ── Period averager depth ─────────────────────────────────────
+// -- Period averager depth -------------------------------------
 #ifndef VSS_PERIOD_AVG_DEPTH
 #define VSS_PERIOD_AVG_DEPTH 4
 #endif
 
-// ── Dual-rate EMA alphas ──────────────────────────────────────
+// -- Dual-rate EMA alphas --------------------------------------
 #ifndef VSS_EMA_ALPHA_SLOW
 #define VSS_EMA_ALPHA_SLOW 0.08f
 #endif
@@ -52,7 +52,7 @@ extern "C" {
 #define VSS_EMA_FAST_THRESHOLD_MPH 2.0f
 #endif
 
-// ── FreeRTOS task config ──────────────────────────────────────
+// -- FreeRTOS task config --------------------------------------
 #ifndef VSS_TASK_CORE
 #define VSS_TASK_CORE 0 // core 0; UI on core 1
 #endif
@@ -63,7 +63,7 @@ extern "C" {
 #define VSS_TASK_STACK 3072
 #endif
 
-// ── VSS calibration parameters (NVS-backed) ──────────────────
+// -- VSS calibration parameters (NVS-backed) ------------------
 // Defaults used on first boot or if NVS is blank.
 // Editable at runtime via http://ev-dashboard.local/vss
 #ifndef VSS_DEFAULT_TIRE_CIRC_INCHES
@@ -76,7 +76,7 @@ extern "C" {
 #define VSS_DEFAULT_PULSES_PER_REV 4
 #endif
 
-// ─────────────────────────────────────────────────────────────
+// -------------------------------------------------------------
 
 // Initialise GPIO, load NVS calibration, spawn VSS task.
 // Call once from app_main after NVS is initialised.
@@ -95,11 +95,11 @@ void vss_get_cal(float *tire_circ_inches, float *diff_ratio,
 esp_err_t vss_set_cal(float tire_circ_inches, float diff_ratio,
     int pulses_per_rev);
 
-// Computed from current calibration — useful for diagnostics.
+// Computed from current calibration - useful for diagnostics.
 float vss_get_pulses_per_mile(void);
 float vss_get_usec_per_pulse_at_1mph(void);
 
-// Odometer — accumulated from VSS pulses, total persisted in NVS.
+// Odometer - accumulated from VSS pulses, total persisted in NVS.
 // Trip resets to zero on each boot; use vss_reset_trip() for manual reset.
 float vss_get_total_miles(void);
 float vss_get_trip_miles(void);

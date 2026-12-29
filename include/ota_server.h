@@ -1,5 +1,5 @@
 // =============================================================
-//  ota_server.h — Web-based OTA firmware update server
+//  ota_server.h - Web-based OTA firmware update server
 //
 //  Starts WiFi, mDNS, and a minimal HTTP server that accepts
 //  firmware uploads and performs live OTA updates.
@@ -28,7 +28,7 @@ extern "C" {
 #endif
 
 // Start WiFi + mDNS + HTTP OTA server.
-// Non-blocking — spawns tasks internally.
+// Non-blocking - spawns tasks internally.
 // Call once from app_main.
 esp_err_t ota_server_start(void);
 

@@ -1,5 +1,5 @@
 // =============================================================
-//  settings_page.h — ZombieVerter parameter settings web page
+//  settings_page.h - ZombieVerter parameter settings web page
 // =============================================================
 #pragma once
 #include "esp_err.h"

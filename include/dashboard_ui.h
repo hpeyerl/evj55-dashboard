@@ -1,5 +1,5 @@
 // =============================================================
-//  dashboard_ui.h — EV Dashboard LVGL UI public API
+//  dashboard_ui.h - EV Dashboard LVGL UI public API
 // =============================================================
 #pragma once
 #include "lvgl.h"
@@ -31,14 +31,14 @@ dash_screen_t dashboard_ui_get_screen(void);
 // Platform-provided: write a ZombieVerter parameter over CAN via an expedited
 // SDO download (TX 0x603). `value` is in human units (e.g. regenmax % = -35..0);
 // the transport scales x32 internally. Returns true if the frame was
-// queued/sent. Implemented by main.cpp (ESP → sdo_write) and main_linux.cpp
-// (Linux → SocketCAN). The UI calls this on regen-slider release.
+// queued/sent. Implemented by main.cpp (ESP -> sdo_write) and main_linux.cpp
+// (Linux -> SocketCAN). The UI calls this on regen-slider release.
 bool dashboard_vcu_set_param(uint16_t param_id, float value);
 
 // Platform-provided: zero the TRIP distance (long-press on TRIP).
 void dashboard_trip_reset(void);
 
-// Platform → UI: report the VCU's current regenmax so the slider boots at the
+// Platform -> UI: report the VCU's current regenmax so the slider boots at the
 // real value instead of a default. `pct` is the signed value read back (e.g.
 // -22.0). Clamped to the guarded range; ignored while the user is dragging.
 // Safe to call before the status screen exists (applied when it's built).

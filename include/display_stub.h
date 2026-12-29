@@ -1,5 +1,5 @@
 // =============================================================
-//  display_stub.h — Headless display backend
+//  display_stub.h - Headless display backend
 //  Used when DISPLAY_STUB=1 in platformio.ini build_flags.
 // =============================================================
 
@@ -17,7 +17,7 @@ esp_err_t display_stub_init(lv_display_t **disp_out);
 esp_lcd_panel_handle_t display_stub_get_panel(void);
 
 // Returns pointer to the most recently completed RGB565 snapshot.
-// Always tear-free — copied from LVGL render buffer under mutex.
+// Always tear-free - copied from LVGL render buffer under mutex.
 // out_bytes is set to LCD_H_RES * LCD_V_RES * 2.
 void *display_stub_get_fb(size_t *out_bytes);
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // =============================================================
-//  wifi_manager.h — Linux shim
+//  wifi_manager.h - Linux shim
 //
 //  Shadows the ESP-IDF wifi_manager.h (which pulls in esp_err.h)
 //  so the portable UI compiles on Linux. Only the one symbol the
