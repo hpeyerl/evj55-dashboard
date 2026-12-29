@@ -10,10 +10,11 @@
 //  shows NOW for the last 5 minutes against the trip average.
 //
 //  Energy is power_kw integrated while the Zombie is in Run, so charging
-//  never counts. Range = SoC x (modules x 5.27 kWh, i3 120 Ah gross) x
-//  trip average.
+//  never counts. Range = SoC x modules x PACK_KWH_PER_MODULE x trip
+//  average.
 // =============================================================
 #include "dashboard_ui_priv.h"
+#include "can_signals.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -25,7 +26,6 @@
 #define EC_TEXT_MS	500
 #define EC_GAP_MS	1000	/* longer = a stall or suspend, not driving */
 #define EC_AVG_KM	1.0f	/* trip distance before TRIP / range show */
-#define KWH_PER_MOD	5.27f	/* BMW i3 120 Ah module, gross */
 
 #define CLR_RING	lv_color_hex(0x22324F)
 #define CLR_DISC	lv_color_hex(0x0B1220)
@@ -356,6 +356,6 @@ ui_eco_update(float kmh, float kw, int opmode, bool live, float soc, int nmod,
 		snprintf(buf, sizeof(buf), "RANGE --");
 	else
 		snprintf(buf, sizeof(buf), "RANGE %.0f km at trip avg",
-		    soc / 100.0f * nmod * KWH_PER_MOD * avg);
+		    soc / 100.0f * nmod * PACK_KWH_PER_MODULE * avg);
 	lv_label_set_text(ec.lbl_range, buf);
 }

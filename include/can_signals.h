@@ -139,9 +139,9 @@
 //  Derived values (not from CAN directly)
 // -------------------------------------------------------------
 // Power (kW) = (pack_volts * pack_amps) / 1000.0f
-// Range (mi) = soc_pct * RANGE_FULL_SOC_MILES / 100.0f
+// Range = SoC x modules x PACK_KWH_PER_MODULE x km/kWh (src/odometer.c)
 
-#define RANGE_FULL_SOC_MILES    250.0f   // <-- adjust to your vehicle's rated range
+#define PACK_KWH_PER_MODULE     5.27f    // BMW i3 120 Ah module, gross
 
 // -------------------------------------------------------------
 //  Warning thresholds

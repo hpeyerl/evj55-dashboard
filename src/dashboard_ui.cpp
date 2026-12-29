@@ -842,8 +842,11 @@ void dashboard_ui_update(const DashData *d)
     }
     snprintf(buf, sizeof(buf), "%d%%", (int)d->soc_pct);
     lv_label_set_text(s_lbl_soc_pct, buf);
-    snprintf(buf, sizeof(buf), "%.0f %s",
-             DIST_TO_DISPLAY(d->range_dist), UNITS_DIST_LABEL);
+    if (d->range_dist < 0.0f)
+        snprintf(buf, sizeof(buf), "-- %s", UNITS_DIST_LABEL);
+    else
+        snprintf(buf, sizeof(buf), "%.0f %s",
+                 DIST_TO_DISPLAY(d->range_dist), UNITS_DIST_LABEL);
     lv_label_set_text(s_lbl_range, buf);
 
     // -- G meter + 0-100 timer --
@@ -1358,7 +1361,9 @@ static void prv_update_vcu(const DashData *d)
     snprintf(b, sizeof b, "%.0f kW", d->power_kw);        lv_label_set_text(s_st_val[ST_POWER], b);
     snprintf(b, sizeof b, "%.0f V",  d->pack_volts);      lv_label_set_text(s_st_val[ST_PACKV], b);
     snprintf(b, sizeof b, "%.0f A",  d->pack_amps);       lv_label_set_text(s_st_val[ST_PACKA], b);
-    snprintf(b, sizeof b, "%.0f mi", d->range_dist);      lv_label_set_text(s_st_val[ST_RANGE], b);
+    if (d->range_dist < 0.0f) snprintf(b, sizeof b, "--");
+    else snprintf(b, sizeof b, "%.0f %s", DIST_TO_DISPLAY(d->range_dist), UNITS_DIST_LABEL);
+    lv_label_set_text(s_st_val[ST_RANGE], b);
     // Motor/inverter temps are inverter-sourced (GS450H) — grey + "--" when Off.
     int t_stale = (d->vcu_opmode == 0);
     static int last_t_stale = -1;

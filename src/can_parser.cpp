@@ -10,7 +10,7 @@
 #include <string.h>
 
 // Global dashboard data instance
-DashData g_dash = { .hl_mode = -1, .mg_mode = -1,
+DashData g_dash = { .range_dist = -1.0f, .hl_mode = -1, .mg_mode = -1,
                     .vcu_dir = INT8_MIN, .vcu_range = -1,
                     .dir_confirmed = INT8_MIN };
 
@@ -86,7 +86,6 @@ void parse_can_frame(uint32_t id, const uint8_t *data, uint32_t now_ms)
         if (soc > 100.0f) soc = 100.0f;
         if (soc <   0.0f) soc =   0.0f;
         g_dash.soc_pct    = soc;
-        g_dash.range_dist = soc * RANGE_FULL_SOC_MILES / 100.0f;
         break;
     }
 

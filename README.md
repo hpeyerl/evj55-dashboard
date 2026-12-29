@@ -49,6 +49,7 @@ wiring, pin map and OTA flashing. A read-only snapshot also lives under
 - **Home screen:**
   - SoC and power arcs: shaded ticks, SoC blue to white (red below 21%), drive orange / regen green, glowing needle
   - speed, SoC and kW readouts; PRND (status only) between the arcs
+  - RANGE: SoC x modules x 5.27 kWh x km/kWh, the km/kWh measured over about the last 100 km (3.5 until 10 km are driven)
   - ODO and TRIP: counted from the VSS (CAN speed when the VSS isn't counting), saved to the trip card every 10 s while moving; long-press TRIP to zero it
   - left gauges: inverter, motor and battery temps, pack V and A, 12 V volts, 12 V amps (DC-DC output)
   - G meter (friction circle, trail, peak hold; long-press clears)

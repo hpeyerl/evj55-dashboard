@@ -36,7 +36,7 @@ typedef struct {
     float   aux_volts;
 
     // Derived
-    float   range_dist;     // estimated range, native miles (convert at display)
+    float   range_dist;     // estimated range, native miles (convert at display); < 0 = unknown
     float   odo_total_miles;
     float   trip_miles;
 

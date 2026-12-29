@@ -101,7 +101,6 @@ sim_step(uint32_t now)
 	g_dash.motor_temp_c = 60.0f + 30.0f * sinf(t * 0.01f);
 	g_dash.batt_temp_c = 25.0f + 10.0f * sinf(t * 0.005f);
 	g_dash.aux_volts = 13.5f + 0.5f * sinf(t * 0.02f);
-	g_dash.range_dist = g_dash.soc_pct * 2.5f;
 	g_dash.gear = 3;
 	g_bms.cfgModules = 8;	/* the eco pane's range */
 	g_dash.dcdc_volts = g_dash.aux_volts;
