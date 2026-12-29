@@ -103,8 +103,6 @@ sim_step(uint32_t now)
 	g_dash.aux_volts = 13.5f + 0.5f * sinf(t * 0.02f);
 	g_dash.range_dist = g_dash.soc_pct * 2.5f;
 	g_dash.gear = 3;
-	g_dash.odo_total_miles = 12345.0f;
-	g_dash.trip_miles = 42.0f;
 	g_bms.cfgModules = 8;	/* the eco pane's range */
 	g_dash.dcdc_volts = g_dash.aux_volts;
 	g_dash.dcdc_amps = 25.0f + 15.0f * sinf(t * 0.05f) +

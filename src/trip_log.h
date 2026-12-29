@@ -29,6 +29,13 @@ const char *trip_log_dir(void);
 /* true if `name` is a trip file name (no path parts). */
 bool	trip_log_name_ok(const char *name);
 
+/*
+ * Replace <dir>/name with text (atomic: temp file + rename), through the
+ * writer thread so the card is writable meanwhile. No-op without the
+ * recorder.
+ */
+void	trip_log_save_file(const char *name, const char *text);
+
 /* JSON array of trips, newest first: [{"name":..,"bytes":..}]. free() it. */
 char	*trip_log_list_json(void);
 

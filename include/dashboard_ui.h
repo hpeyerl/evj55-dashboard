@@ -35,6 +35,9 @@ dash_screen_t dashboard_ui_get_screen(void);
 // (Linux → SocketCAN). The UI calls this on regen-slider release.
 bool dashboard_vcu_set_param(uint16_t param_id, float value);
 
+// Platform-provided: zero the TRIP distance (long-press on TRIP).
+void dashboard_trip_reset(void);
+
 // Platform → UI: report the VCU's current regenmax so the slider boots at the
 // real value instead of a default. `pct` is the signed value read back (e.g.
 // -22.0). Clamped to the guarded range; ignored while the user is dragging.

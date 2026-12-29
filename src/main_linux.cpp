@@ -39,6 +39,7 @@
 #include "bms_sdo.h"         // bms_sdo_start(), bms_sdo_poll()
 #include "sim.h"
 #include "trip_log.h"
+#include "odometer.h"
 #include "http_api.h"        // http_api_start()
 
 // Auto-detect the touchscreen's evdev node by scanning input device names.
@@ -114,6 +115,11 @@ static struct vcu_watch s_watch[] = {
 // Platform hook the shared UI calls on regen-slider release. Sends an expedited
 // SDO download (mirrors src/sdo_manager.c prv_send_frame): CAN 0x603,
 // cmd 0x23, index 0x2100|(id>>8), subindex id&0xFF, value x32 little-endian.
+extern "C" void dashboard_trip_reset(void)
+{
+    odo_trip_reset();
+}
+
 extern "C" bool dashboard_vcu_set_param(uint16_t param_id, float value)
 {
     int32_t raw = (int32_t)(value * 32.0f);
@@ -249,6 +255,7 @@ int main(int argc, char **argv)
             trip_log_start(trip_dir, NULL);
         else
             trip_log_start("/mnt/sd/trips", "/mnt/sd");
+        odo_start();
     }
     // PolyBMS answers SDO on the same bus as the Zombie (truck CAN1).
     if (!sim_enabled && bms_sdo_start(can_iface) != 0)
@@ -327,6 +334,7 @@ int main(int argc, char **argv)
             sim_step(millis_cb());
         }
         trip_log_poll(millis_cb());
+        odo_poll(millis_cb());
 
         // VSS overrides CAN speed when the sensor is active (pulses present)
         if (!sim_enabled) {

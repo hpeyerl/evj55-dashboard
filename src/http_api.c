@@ -13,6 +13,7 @@
 #include "dashboard_ui.h"
 #include "cJSON.h"
 #include "trip_log.h"
+#include "odometer.h"
 
 #include <pthread.h>
 #include <sys/time.h>
@@ -131,6 +132,21 @@ static void handle_sim(int fd, const char *path)
     sim_fmt(kw,  sizeof kw,  http_sim_kw);
     snprintf(body, sizeof body, "{\"soc\":%s,\"kw\":%s,\"opmode\":%d}",
              soc, kw, http_sim_opmode);
+    send_resp(fd, "200 OK", "application/json", body);
+}
+
+// GET /api/odo[?trip=reset][?set=KM] - ODO / TRIP km; reset TRIP or set
+// ODO (applied by the main loop, so the reply may show the old value).
+static void handle_odo(int fd, const char *path)
+{
+    char body[96];
+    const char *q;
+
+    if (strstr(path, "trip=reset") != NULL)
+        odo_req_trip_reset = 1;
+    if ((q = strstr(path, "set=")) != NULL && strtod(q + 4, NULL) >= 0.0)
+        odo_req_set_km = strtod(q + 4, NULL);
+    odo_json(body, sizeof body);
     send_resp(fd, "200 OK", "application/json", body);
 }
 
@@ -304,13 +320,15 @@ static void *server_thread(void *arg)
             else if (!strncmp(path, "/api/nav",         8)) handle_nav(c, path);
             else if (!strncmp(path, "/api/sim",         8)) handle_sim(c, path);
             else if (!strncmp(path, "/api/trips",      10)) handle_trips(c, path);
+            else if (!strncmp(path, "/api/odo",         8)) handle_odo(c, path);
             else send_resp(c, "200 OK", "text/plain",
                     "EV Dashboard API\n"
                     "  GET /api/status                   live values (JSON)\n"
                     "  GET /api/nav?screen=NAME          home|settings|status|vcu|bms\n"
                     "  GET /api/screenshot[?screen=NAME] framebuffer as BMP\n"
                     "  GET /api/sim?soc=N&kw=N&opmode=N  pin SIM values (N|auto)\n"
-                    "  GET /api/trips[/NAME]             recorded trips / one as CSV\n");
+                    "  GET /api/trips[/NAME]             recorded trips / one as CSV\n"
+                    "  GET /api/odo[?trip=reset|?set=KM] ODO / TRIP km\n");
         }
         close(c);
     }

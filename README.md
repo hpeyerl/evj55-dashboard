@@ -49,6 +49,7 @@ wiring, pin map and OTA flashing. A read-only snapshot also lives under
 - **Home screen:**
   - SoC and power arcs: shaded ticks, SoC blue to white (red below 21%), drive orange / regen green, glowing needle
   - speed, SoC and kW readouts; PRND (status only) between the arcs
+  - ODO and TRIP: counted from the VSS (CAN speed when the VSS isn't counting), saved to the trip card every 10 s while moving; long-press TRIP to zero it
   - left gauges: inverter, motor and battery temps, pack V and A, 12 V volts, 12 V amps (DC-DC output)
   - G meter (friction circle, trail, peak hold; long-press clears)
   - 0-100 km/h and quarter-mile timer (arms when stopped; 1/4 mi elapsed time + trap speed, distance integrated from speed; keeps the best of each; long-press clears)
@@ -71,6 +72,7 @@ wiring, pin map and OTA flashing. A read-only snapshot also lives under
 | `GET /api/sim?soc=N&kw=N&opmode=N` | SIM mode only: hold a value, or `auto` to release it |
 | `GET /api/trips` | Recorded trips and event files, newest first (JSON) |
 | `GET /api/trips/NAME` | One file as CSV |
+| `GET /api/odo[?trip=reset][?set=KM]` | ODO / TRIP km; reset TRIP or set ODO |
 
 ## SIM mode
 
@@ -159,7 +161,7 @@ multiarch sysroot notes (and the M-A:same pocket-matching gotcha).
 
 | Path | What |
 |------|------|
-| `src/` | Shared UI (`dashboard_ui.cpp`; `ui_comb` = SoC/power arcs, `ui_perf` = G meter + 0-100 timer, `ui_eco` = efficiency pane, `ui_bms`) + CAN parser + Linux app (`main_linux`, `stubs`, `bms_sdo`, `http_api`, `sim`, `trip_log`) |
+| `src/` | Shared UI (`dashboard_ui.cpp`; `ui_comb` = SoC/power arcs, `ui_perf` = G meter + 0-100 timer, `ui_eco` = efficiency pane, `ui_bms`) + CAN parser + Linux app (`main_linux`, `stubs`, `bms_sdo`, `http_api`, `sim`, `trip_log`, `odometer`) |
 | `include/` | Shared headers |
 | `compat/` | ESP-IDF API shims for the Linux build (`esp_err.h`, `esp_timer.h`, …) |
 | `cm3/` | Radxa CM3 provisioning — device-tree overlays, systemd units, `target/` filesystem mirror, `deploy.sh`, truck Wi-Fi and SD card installers |

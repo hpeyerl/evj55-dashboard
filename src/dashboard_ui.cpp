@@ -469,6 +469,12 @@ void dashboard_ui_create(lv_display_t *disp)
     }
     s_lbl_trip_odo_val = make_label(ctr, "0.0 " UNITS_DIST_LABEL, CLR_WHITE, &lv_font_montserrat_18);
     lv_obj_align(s_lbl_trip_odo_val, LV_ALIGN_CENTER, 30, 98);
+    // Long-press TRIP to zero it.
+    lv_obj_add_flag(s_lbl_trip_odo_val, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(s_lbl_trip_odo_val, 20);
+    lv_obj_add_event_cb(s_lbl_trip_odo_val,
+                        [](lv_event_t *) { dashboard_trip_reset(); },
+                        LV_EVENT_LONG_PRESSED, NULL);
 
     {
         lv_obj_t *h = make_label(ctr, "RANGE", CLR_CYAN, &lv_font_montserrat_18);

@@ -28,6 +28,7 @@
  */
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -58,11 +59,11 @@
 #define AUX_OK_V	12.2f
 #define AUX_LOW_MS	2000
 
-enum { Q_OPEN, Q_LINE, Q_CLOSE, Q_EVENT };
+enum { Q_OPEN, Q_LINE, Q_CLOSE, Q_EVENT, Q_FILE };
 
 struct qent {
 	int	kind;
-	char	text[LINE_LEN];	/* row, event, or the file name for Q_OPEN */
+	char	text[LINE_LEN];	/* row, event, Q_OPEN name, Q_FILE "name\ntext" */
 };
 
 static const char header[] =
@@ -282,6 +283,34 @@ close_file(FILE *f)
 	fclose(f);
 }
 
+/* Replace s_dir/name with text: temp file, fsync, rename, fsync the dir. */
+static void
+save_file(const char *name, const char *text, bool rw)
+{
+	char path[512], tmp[512];
+	FILE *f;
+	int dfd;
+
+	snprintf(path, sizeof(path), "%s/%.63s", s_dir, name);
+	snprintf(tmp, sizeof(tmp), "%s/.%.63s.tmp", s_dir, name);
+	if (!rw)
+		remount(true);
+	if ((f = fopen(tmp, "w")) == NULL)
+		fprintf(stderr, "trip: %s: %s\n", tmp, strerror(errno));
+	else {
+		fputs(text, f);
+		close_file(f);
+		if (rename(tmp, path) != 0)
+			fprintf(stderr, "trip: %s: %s\n", path, strerror(errno));
+		if ((dfd = open(s_dir, O_RDONLY | O_DIRECTORY)) >= 0) {
+			fsync(dfd);
+			close(dfd);
+		}
+	}
+	if (!rw)
+		remount(false);
+}
+
 /* Idle events: writer-thread state. */
 static char	 w_idle[IDLE_BUF];
 static size_t	 w_idle_len;
@@ -331,7 +360,7 @@ writer(void *arg)
 	struct qent e;
 	struct timespec ts;
 	FILE *f, *fe;
-	char name[NAME_MAX_LEN], ename[NAME_MAX_LEN];
+	char name[NAME_MAX_LEN], ename[NAME_MAX_LEN], *nl;
 	size_t n;
 	int rows;
 	bool got;
@@ -398,6 +427,12 @@ writer(void *arg)
 			}
 			if (rows % EXPIRE_ROWS == 0)
 				expire(name, ename);
+			break;
+		case Q_FILE:
+			if ((nl = strchr(e.text, '\n')) != NULL) {
+				*nl = '\0';
+				save_file(e.text, nl + 1, f != NULL);
+			}
 			break;
 		case Q_EVENT:
 			if (fe != NULL)
@@ -563,6 +598,17 @@ trip_log_start(const char *dir, const char *mnt)
 	event(0, "DASH", "start", "");
 	printf("trip: recorder ready in %s\n", s_dir);
 	return (0);
+}
+
+void
+trip_log_save_file(const char *name, const char *text)
+{
+	char buf[LINE_LEN];
+
+	if (!s_enabled)
+		return;
+	snprintf(buf, sizeof(buf), "%s\n%s", name, text);
+	enqueue(Q_FILE, buf);
 }
 
 const char *

@@ -40,6 +40,7 @@ add_executable(dashboard
   src/http_api.c
   src/sim.c
   src/trip_log.c
+  src/odometer.c
   ${REPO}/src/dashboard_ui.cpp
   ${REPO}/src/ui_bms.cpp
   ${REPO}/src/ui_comb.cpp
