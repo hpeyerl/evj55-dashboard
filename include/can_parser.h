@@ -87,6 +87,12 @@ typedef struct {
     uint8_t imu_flags;     // IMU_FLAG_*
     uint32_t last_ms_0x532;
 
+    // Dilong DC-DC status (0x1801D08F): output = 12 V loads + aux charging
+    float   dcdc_volts;
+    float   dcdc_amps;
+    float   dcdc_temp_c;   // coolant
+    uint32_t last_ms_dcdc;
+
     // Zombieverter confirmed direction: 1=Forward 0=Neutral -1=Reverse
     // Populated when Zombieverter dir CAN mapping is configured.
     // TODO: add oic mapping for Zombieverter dir signal.

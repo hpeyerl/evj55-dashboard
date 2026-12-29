@@ -191,6 +191,13 @@ void parse_can_frame(uint32_t id, const uint8_t *data, uint32_t now_ms)
         g_dash.last_ms_0x532 = now_ms;
         break;
 
+    case CAN_ID_DCDC:                               // Dilong DC-DC, big-endian
+        g_dash.dcdc_volts  = ((data[0] << 8) | data[1]) / 10.0f;
+        g_dash.dcdc_amps   = ((data[2] << 8) | data[3]) / 10.0f;
+        g_dash.dcdc_temp_c = data[7] - 40.0f;
+        g_dash.last_ms_dcdc = now_ms;
+        break;
+
     default:
         break;
     }

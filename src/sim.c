@@ -11,6 +11,7 @@
 #include <math.h>
 #include <stdlib.h>
 
+#include "bms_data.h"
 #include "can_parser.h"
 #include "http_api.h"
 #include "sim.h"
@@ -104,6 +105,14 @@ sim_step(uint32_t now)
 	g_dash.gear = 3;
 	g_dash.odo_total_miles = 12345.0f;
 	g_dash.trip_miles = 42.0f;
+	g_bms.cfgModules = 8;	/* the eco pane's range */
+	g_dash.dcdc_volts = g_dash.aux_volts;
+	g_dash.dcdc_amps = 25.0f + 15.0f * sinf(t * 0.05f) +
+	    (phase == PH_BRAKE ? 20.0f : 0.0f);
+	g_dash.dcdc_temp_c = 35.0f;
+	g_dash.last_ms_dcdc = now;
+	g_dash.last_ms_0x511 = g_dash.last_ms_0x125 = g_dash.last_ms_0x514 = now;
+	g_dash.last_ms_0x355 = g_dash.last_ms_0x373 = now;
 	/* Run (temps not greyed) unless /api/sim pins it, e.g. 0 to end a trip */
 	g_dash.vcu_opmode = http_sim_opmode >= 0 ? (uint8_t)http_sim_opmode : 1;
 	g_dash.last_ms_0x510 = now;	/* the trip recorder keys on 0x510 */
