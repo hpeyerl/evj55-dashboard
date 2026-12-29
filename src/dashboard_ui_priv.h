@@ -49,8 +49,8 @@ lv_obj_t *make_rect(lv_obj_t *parent, lv_coord_t x, lv_coord_t y, lv_coord_t w,
     lv_coord_t h, lv_color_t color, lv_coord_t radius);
 void make_meter(Meter *m, lv_obj_t *parent, lv_coord_t cx, lv_coord_t cy,
     int16_t green_end, int16_t yellow_end, const char *tag);
-void make_zone_arc(lv_obj_t *parent, lv_coord_t cx, lv_coord_t cy, int16_t a0,
-    int16_t a1, lv_color_t c);
+lv_obj_t *make_zone_arc(lv_obj_t *parent, lv_coord_t cx, lv_coord_t cy,
+    int16_t a0, int16_t a1, lv_color_t c);
 void meter_volt_zones(Meter *m, lv_obj_t *parent, lv_coord_t cx, lv_coord_t cy,
     int16_t o_end, int16_t g_end);
 void update_needle(Meter *m, float pct);
