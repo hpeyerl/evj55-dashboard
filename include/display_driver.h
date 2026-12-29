@@ -22,22 +22,22 @@
 #include "esp_lcd_panel_ops.h"
 
 #ifndef DISPLAY_STUB
-  #define DISPLAY_STUB 0
+#define DISPLAY_STUB 0
 #endif
 
 #if !DISPLAY_STUB
-  #ifndef DISPLAY_TARGET
-    #error "Set -DDISPLAY_TARGET=1 (Tab5), =2 (Waveshare) or -DDISPLAY_STUB=1"
-  #endif
-  #define DISPLAY_TARGET_TAB5       1
-  #define DISPLAY_TARGET_WAVESHARE  2
+#ifndef DISPLAY_TARGET
+#error "Set -DDISPLAY_TARGET=1 (Tab5), =2 (Waveshare) or -DDISPLAY_STUB=1"
+#endif
+#define DISPLAY_TARGET_TAB5 1
+#define DISPLAY_TARGET_WAVESHARE 2
 #endif
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-esp_err_t              display_init(lv_display_t **disp_out);
+esp_err_t display_init(lv_display_t **disp_out);
 esp_lcd_panel_handle_t display_get_panel(void);
 
 #ifdef __cplusplus

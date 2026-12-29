@@ -19,7 +19,7 @@ void http_api_start(int port);
 // NAN = follow the sine sweep ("auto").
 extern volatile float http_sim_soc;
 extern volatile float http_sim_kw;
-extern volatile int   http_sim_opmode;  // -1 = auto (Run)
+extern volatile int http_sim_opmode; // -1 = auto (Run)
 
 #ifdef __cplusplus
 }

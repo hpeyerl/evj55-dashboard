@@ -27,23 +27,23 @@
 #include "trip_log.h"
 #include "vss_reader.h"
 
-#define MI_TO_KM	1.609344
-#define SAVE_MS		10000
-#define CAN_FRESH_MS	1000
-#define ODO_FILE	"odometer.txt"
-#define EFF_WINDOW_KM	100.0
-#define EFF_MIN_KM	10.0
-#define EFF_DEFAULT	3.5	/* km/kWh, a guess until there is data */
-#define SOC_FRESH_MS	5000
+#define MI_TO_KM 1.609344
+#define SAVE_MS 10000
+#define CAN_FRESH_MS 1000
+#define ODO_FILE "odometer.txt"
+#define EFF_WINDOW_KM 100.0
+#define EFF_MIN_KM 10.0
+#define EFF_DEFAULT 3.5 /* km/kWh, a guess until there is data */
+#define SOC_FRESH_MS 5000
 
-volatile double	odo_req_set_km = -1.0;
-volatile int	odo_req_trip_reset;
+volatile double odo_req_set_km = -1.0;
+volatile int odo_req_trip_reset;
 
-static double	s_odo_km, s_trip_km;
-static double	s_eff_km, s_eff_kwh;	/* running efficiency window */
-static double	s_vss_mi;
-static uint32_t	s_prev_ms, s_save_ms;
-static bool	s_dirty;
+static double s_odo_km, s_trip_km;
+static double s_eff_km, s_eff_kwh; /* running efficiency window */
+static double s_vss_mi;
+static uint32_t s_prev_ms, s_save_ms;
+static bool s_dirty;
 
 static void
 odo_save(void)
@@ -51,8 +51,8 @@ odo_save(void)
 	char buf[96];
 
 	snprintf(buf, sizeof(buf),
-	    "odo_km %.3f\ntrip_km %.3f\neff_km %.3f\neff_kwh %.4f\n",
-	    s_odo_km, s_trip_km, s_eff_km, s_eff_kwh);
+	    "odo_km %.3f\ntrip_km %.3f\neff_km %.3f\neff_kwh %.4f\n", s_odo_km,
+	    s_trip_km, s_eff_km, s_eff_kwh);
 	trip_log_save_file(ODO_FILE, buf);
 	s_dirty = false;
 }
@@ -134,8 +134,8 @@ odo_json(char *buf, int len)
 {
 
 	snprintf(buf, len,
-	    "{\"odo_km\":%.3f,\"trip_km\":%.3f,\"km_per_kwh\":%.2f}",
-	    s_odo_km, s_trip_km, odo_km_per_kwh());
+	    "{\"odo_km\":%.3f,\"trip_km\":%.3f,\"km_per_kwh\":%.2f}", s_odo_km,
+	    s_trip_km, odo_km_per_kwh());
 }
 
 void
@@ -174,7 +174,7 @@ odo_poll(uint32_t now)
 	}
 	s_eff_km += dkm;
 	s_eff_kwh += dkwh;
-	if (s_eff_km > EFF_WINDOW_KM) {		/* keep the ratio, drop the oldest */
+	if (s_eff_km > EFF_WINDOW_KM) { /* keep the ratio, drop the oldest */
 		s_eff_kwh *= EFF_WINDOW_KM / s_eff_km;
 		s_eff_km = EFF_WINDOW_KM;
 	}

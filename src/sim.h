@@ -12,7 +12,7 @@ extern "C" {
 #endif
 
 /* Advance the simulated drive to `now_ms` and write it into g_dash. */
-void	sim_step(uint32_t now_ms);
+void sim_step(uint32_t now_ms);
 
 #ifdef __cplusplus
 }

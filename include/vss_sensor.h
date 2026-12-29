@@ -23,57 +23,57 @@ extern "C" {
 
 // ── Default pin — override in platformio.ini ──────────────────
 #ifndef VSS_PULSE_PIN
-  #define VSS_PULSE_PIN  10
+#define VSS_PULSE_PIN 10
 #endif
 
 // ── Stale timeout — declare speed=0 if no pulse for this long ─
 #ifndef VSS_STALE_TIMEOUT_US
-  #define VSS_STALE_TIMEOUT_US  2000000ULL   // 2 seconds
+#define VSS_STALE_TIMEOUT_US 2000000ULL // 2 seconds
 #endif
 
 // ── Implausible speed filter ──────────────────────────────────
 #ifndef VSS_MAX_PLAUSIBLE_MPH
-  #define VSS_MAX_PLAUSIBLE_MPH  160.0f
+#define VSS_MAX_PLAUSIBLE_MPH 160.0f
 #endif
 
 // ── Period averager depth ─────────────────────────────────────
 #ifndef VSS_PERIOD_AVG_DEPTH
-  #define VSS_PERIOD_AVG_DEPTH  4
+#define VSS_PERIOD_AVG_DEPTH 4
 #endif
 
 // ── Dual-rate EMA alphas ──────────────────────────────────────
 #ifndef VSS_EMA_ALPHA_SLOW
-  #define VSS_EMA_ALPHA_SLOW  0.08f
+#define VSS_EMA_ALPHA_SLOW 0.08f
 #endif
 #ifndef VSS_EMA_ALPHA_FAST
-  #define VSS_EMA_ALPHA_FAST  0.40f
+#define VSS_EMA_ALPHA_FAST 0.40f
 #endif
 #ifndef VSS_EMA_FAST_THRESHOLD_MPH
-  #define VSS_EMA_FAST_THRESHOLD_MPH  2.0f
+#define VSS_EMA_FAST_THRESHOLD_MPH 2.0f
 #endif
 
 // ── FreeRTOS task config ──────────────────────────────────────
 #ifndef VSS_TASK_CORE
-  #define VSS_TASK_CORE      0     // core 0; UI on core 1
+#define VSS_TASK_CORE 0 // core 0; UI on core 1
 #endif
 #ifndef VSS_TASK_PRIORITY
-  #define VSS_TASK_PRIORITY  8
+#define VSS_TASK_PRIORITY 8
 #endif
 #ifndef VSS_TASK_STACK
-  #define VSS_TASK_STACK     3072
+#define VSS_TASK_STACK 3072
 #endif
 
 // ── VSS calibration parameters (NVS-backed) ──────────────────
 // Defaults used on first boot or if NVS is blank.
 // Editable at runtime via http://ev-dashboard.local/vss
 #ifndef VSS_DEFAULT_TIRE_CIRC_INCHES
-  #define VSS_DEFAULT_TIRE_CIRC_INCHES  103.67f   // pi * 33" tire
+#define VSS_DEFAULT_TIRE_CIRC_INCHES 103.67f // pi * 33" tire
 #endif
 #ifndef VSS_DEFAULT_DIFF_RATIO
-  #define VSS_DEFAULT_DIFF_RATIO        4.10f
+#define VSS_DEFAULT_DIFF_RATIO 4.10f
 #endif
 #ifndef VSS_DEFAULT_PULSES_PER_REV
-  #define VSS_DEFAULT_PULSES_PER_REV    4
+#define VSS_DEFAULT_PULSES_PER_REV 4
 #endif
 
 // ─────────────────────────────────────────────────────────────
@@ -87,15 +87,13 @@ esp_err_t vss_sensor_init(void);
 float vss_get_mph(void);
 
 // Returns current calibration values (for web UI display).
-void vss_get_cal(float *tire_circ_inches,
-                 float *diff_ratio,
-                 int   *pulses_per_rev);
+void vss_get_cal(float *tire_circ_inches, float *diff_ratio,
+    int *pulses_per_rev);
 
 // Update calibration and persist to NVS.
 // Recalculates derived constants immediately.
-esp_err_t vss_set_cal(float tire_circ_inches,
-                      float diff_ratio,
-                      int   pulses_per_rev);
+esp_err_t vss_set_cal(float tire_circ_inches, float diff_ratio,
+    int pulses_per_rev);
 
 // Computed from current calibration — useful for diagnostics.
 float vss_get_pulses_per_mile(void);
@@ -105,7 +103,7 @@ float vss_get_usec_per_pulse_at_1mph(void);
 // Trip resets to zero on each boot; use vss_reset_trip() for manual reset.
 float vss_get_total_miles(void);
 float vss_get_trip_miles(void);
-void  vss_reset_trip(void);
+void vss_reset_trip(void);
 
 #ifdef __cplusplus
 }

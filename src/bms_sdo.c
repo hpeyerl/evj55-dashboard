@@ -26,32 +26,32 @@
 #include <linux/can.h>
 #include <linux/can/raw.h>
 
-#define BMS_SDO_TX	0x605
-#define BMS_SDO_RX	0x585
-#define OBJ_SUMMARY	0x2002
-#define OBJ_DETAIL	0x2020
-#define OBJ_NAMES	0x2021
-#define SUMMARY_LEN	36
-#define PERIOD_MS	2000
-#define REPLY_MS	200	/* per-reply timeout */
-#define BUF_MAX		1024	/* PolyBMS SDO_BUF_MAX is 776 */
-#define WIRE_LABEL	12	/* char[12] on the wire, NUL-padded */
-#define ABORT_TIMEOUT	0x05040000u
+#define BMS_SDO_TX 0x605
+#define BMS_SDO_RX 0x585
+#define OBJ_SUMMARY 0x2002
+#define OBJ_DETAIL 0x2020
+#define OBJ_NAMES 0x2021
+#define SUMMARY_LEN 36
+#define PERIOD_MS 2000
+#define REPLY_MS 200  /* per-reply timeout */
+#define BUF_MAX 1024  /* PolyBMS SDO_BUF_MAX is 776 */
+#define WIRE_LABEL 12 /* char[12] on the wire, NUL-padded */
+#define ABORT_TIMEOUT 0x05040000u
 
 struct name_src {
-	uint8_t	id;
-	char	label[BMS_LABEL_LEN];
+	uint8_t id;
+	char label[BMS_LABEL_LEN];
 };
 
 struct name_mod {
-	uint8_t	id;
-	uint8_t	addr;
-	char	slave[BMS_LABEL_LEN];
+	uint8_t id;
+	uint8_t addr;
+	char slave[BMS_LABEL_LEN];
 };
 
 static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;
-static bool s_active;		/* BMS screen is showing */
-static bool s_fresh;		/* s_snap not yet copied to g_bms */
+static bool s_active; /* BMS screen is showing */
+static bool s_fresh;  /* s_snap not yet copied to g_bms */
 static BmsData s_snap;
 
 /* Reader thread only. */
@@ -343,7 +343,7 @@ parse_detail(const uint8_t *b, int len, BmsData *t)
 				bm->t1 = deci_to_deg(tv);
 			else if (c == 1)
 				bm->t2 = deci_to_deg(tv);
-			if (tv > -700) {	/* PolyBMS: below -70 C = no sensor */
+			if (tv > -700) { /* PolyBMS: below -70 C = no sensor */
 				tsum += tv / 10.0f;
 				tcount++;
 			}
@@ -356,7 +356,8 @@ parse_detail(const uint8_t *b, int len, BmsData *t)
 			if (c < BMS_MAX_CELLS)
 				bm->cells[c] = mv / 1000.0f;
 		}
-		bm->num_cells = (uint8_t)(nc < BMS_MAX_CELLS ? nc : BMS_MAX_CELLS);
+		bm->num_cells =
+		    (uint8_t)(nc < BMS_MAX_CELLS ? nc : BMS_MAX_CELLS);
 		pos += 2 * nc;
 	}
 	t->avgTemp = tcount > 0 ? tsum / tcount : 0.0f;

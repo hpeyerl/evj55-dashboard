@@ -18,31 +18,31 @@
 #include <math.h>
 #include <stdio.h>
 
-#define EC_WIN		30	/* 1 s buckets in NOW */
-#define EC_PTS		150	/* chart samples */
-#define EC_PT_MS	2000	/* -> 5 minutes */
-#define EC_MAX		10.0f	/* km/kWh at the chart top */
-#define EC_MIN_KMH	5.0f
-#define EC_TEXT_MS	500
-#define EC_GAP_MS	1000	/* longer = a stall or suspend, not driving */
-#define EC_AVG_KM	1.0f	/* trip distance before TRIP / range show */
+#define EC_WIN 30     /* 1 s buckets in NOW */
+#define EC_PTS 150    /* chart samples */
+#define EC_PT_MS 2000 /* -> 5 minutes */
+#define EC_MAX 10.0f  /* km/kWh at the chart top */
+#define EC_MIN_KMH 5.0f
+#define EC_TEXT_MS 500
+#define EC_GAP_MS 1000 /* longer = a stall or suspend, not driving */
+#define EC_AVG_KM 1.0f /* trip distance before TRIP / range show */
 
-#define CLR_RING	lv_color_hex(0x22324F)
-#define CLR_DISC	lv_color_hex(0x0B1220)
-#define CLR_ECO		lv_color_hex(0x5EF0B0)
+#define CLR_RING lv_color_hex(0x22324F)
+#define CLR_DISC lv_color_hex(0x0B1220)
+#define CLR_ECO lv_color_hex(0x5EF0B0)
 
 static struct {
-	lv_obj_t	*chart, *lbl_now, *lbl_avg, *lbl_kwh, *lbl_dist;
-	lv_obj_t	*lbl_range, *lbl_regen, *bar;
-	float		 wd[EC_WIN], we[EC_WIN];	/* km, kWh per bucket */
-	int		 wh;
-	uint32_t	 w_ms;
-	float		 pts[EC_PTS];		/* NAN = no value */
-	int		 ph;
-	uint32_t	 pt_ms, txt_ms, prev_ms;
-	float		 prev_kmh;
-	float		 used, regen, dist;	/* this trip */
-	bool		 was_off;
+	lv_obj_t *chart, *lbl_now, *lbl_avg, *lbl_kwh, *lbl_dist;
+	lv_obj_t *lbl_range, *lbl_regen, *bar;
+	float wd[EC_WIN], we[EC_WIN]; /* km, kWh per bucket */
+	int wh;
+	uint32_t w_ms;
+	float pts[EC_PTS]; /* NAN = no value */
+	int ph;
+	uint32_t pt_ms, txt_ms, prev_ms;
+	float prev_kmh;
+	float used, regen, dist; /* this trip */
+	bool was_off;
 } ec;
 
 /* km/kWh, or NAN (too little distance) or INFINITY (net regen). */
@@ -217,8 +217,8 @@ ui_eco_create(lv_obj_t *parent, int32_t x, int32_t w)
 	    "TRIP");
 	lv_obj_set_width(l, w);
 	lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
-	ec.lbl_now = ec_label(parent, &lv_font_montserrat_48, CLR_WHITE, x, 76,
-	    "--");
+	ec.lbl_now =
+	    ec_label(parent, &lv_font_montserrat_48, CLR_WHITE, x, 76, "--");
 	ec.lbl_avg = ec_label(parent, &lv_font_montserrat_40, CLR_TEXT_BRIGHT,
 	    x, 82, "--");
 	lv_obj_set_width(ec.lbl_avg, w);
@@ -246,12 +246,12 @@ ui_eco_create(lv_obj_t *parent, int32_t x, int32_t w)
 
 	ec_label(box, &lv_font_montserrat_14, CLR_TEXT_BRIGHT, 0, 0,
 	    "TRIP ENERGY");
-	ec.lbl_dist = ec_label(box, &lv_font_montserrat_14, CLR_TEXT_BRIGHT,
-	    0, 0, "0.0 km");
+	ec.lbl_dist = ec_label(box, &lv_font_montserrat_14, CLR_TEXT_BRIGHT, 0,
+	    0, "0.0 km");
 	lv_obj_set_width(ec.lbl_dist, w);
 	lv_obj_set_style_text_align(ec.lbl_dist, LV_TEXT_ALIGN_RIGHT, 0);
-	ec.lbl_kwh = ec_label(box, &lv_font_montserrat_48, CLR_WHITE, 0, 26,
-	    "0.0 kWh");
+	ec.lbl_kwh =
+	    ec_label(box, &lv_font_montserrat_48, CLR_WHITE, 0, 26, "0.0 kWh");
 
 	/* share of the used energy that regen gave back */
 	ec.bar = lv_bar_create(box);
@@ -269,8 +269,8 @@ ui_eco_create(lv_obj_t *parent, int32_t x, int32_t w)
 
 	ec.lbl_range = ec_label(box, &lv_font_montserrat_18, CLR_WHITE, 0, 112,
 	    "RANGE --");
-	ec.lbl_regen = ec_label(box, &lv_font_montserrat_14, CLR_TEXT_BRIGHT,
-	    0, 146, "REGEN 0.0 kWh");
+	ec.lbl_regen = ec_label(box, &lv_font_montserrat_14, CLR_TEXT_BRIGHT, 0,
+	    146, "REGEN 0.0 kWh");
 }
 
 static void
@@ -308,7 +308,7 @@ ui_eco_update(float kmh, float kw, int opmode, bool live, float soc, int nmod,
 
 	run = live && opmode == 1;
 	if (ec.prev_ms != 0 && now - ec.prev_ms <= EC_GAP_MS && run) {
-		dt = (now - ec.prev_ms) / 3600000.0f;	/* h */
+		dt = (now - ec.prev_ms) / 3600000.0f; /* h */
 		dd = (ec.prev_kmh + kmh) / 2.0f * dt;
 		de = kw * dt;
 		ec.dist += dd;
@@ -347,8 +347,9 @@ ui_eco_update(float kmh, float kw, int opmode, bool live, float soc, int nmod,
 	lv_label_set_text(ec.lbl_kwh, buf);
 	snprintf(buf, sizeof(buf), "%.1f km", ec.dist);
 	lv_label_set_text(ec.lbl_dist, buf);
-	lv_bar_set_value(ec.bar, ec.used > 0.0f ?
-	    (int32_t)lroundf(100.0f * ec.regen / ec.used) : 0, LV_ANIM_OFF);
+	lv_bar_set_value(ec.bar,
+	    ec.used > 0.0f ? (int32_t)lroundf(100.0f * ec.regen / ec.used) : 0,
+	    LV_ANIM_OFF);
 	snprintf(buf, sizeof(buf), "REGEN %.1f kWh   %.0f%%", ec.regen,
 	    ec.used > 0.0f ? 100.0f * ec.regen / ec.used : 0.0f);
 	lv_label_set_text(ec.lbl_regen, buf);

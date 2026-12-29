@@ -14,33 +14,33 @@
 #include <math.h>
 #include <stdlib.h>
 
-#define FACE_L		36	/* outer (bright) band length */
-#define BAND_GAP	3
-#define FACE_SEGS	4	/* face shading steps, inner dark to outer light */
-#define TICK_W		5
-#define NEEDLE_OUT	8	/* needle overhang past the outer edge */
-#define NEEDLE_IN	30	/* needle reach inside the inner edge */
-#define DOT_R		5
-#define SCALE_GAP	12	/* scale ring distance outside the band */
-#define SCALE_MINOR	5	/* minor dots per major interval */
+#define FACE_L 36 /* outer (bright) band length */
+#define BAND_GAP 3
+#define FACE_SEGS 4 /* face shading steps, inner dark to outer light */
+#define TICK_W 5
+#define NEEDLE_OUT 8 /* needle overhang past the outer edge */
+#define NEEDLE_IN 30 /* needle reach inside the inner edge */
+#define DOT_R 5
+#define SCALE_GAP 12  /* scale ring distance outside the band */
+#define SCALE_MINOR 5 /* minor dots per major interval */
 
-#define CLR_TRACK	lv_color_hex(0x142036)
-#define CLR_NEEDLE	lv_color_hex(0xFFF6E8)
-#define CLR_GLOW	lv_color_hex(0xFFB347)
-#define CLR_SCALE_MIN	lv_color_hex(0x6B3A17)
-#define CLR_SCALE_MAJ	lv_color_hex(0xE07B24)
+#define CLR_TRACK lv_color_hex(0x142036)
+#define CLR_NEEDLE lv_color_hex(0xFFF6E8)
+#define CLR_GLOW lv_color_hex(0xFFB347)
+#define CLR_SCALE_MIN lv_color_hex(0x6B3A17)
+#define CLR_SCALE_MAJ lv_color_hex(0xE07B24)
 
 struct ui_comb {
-	lv_obj_t	*obj;
-	int32_t		 cx, cy;	/* arc center, relative to obj */
-	int32_t		 r_in, r_out;
-	float		 a0, a1;	/* first and last tick angle, deg CW */
-	int		 n;
-	int		 majors;	/* major scale intervals */
-	int		 lo, hi;	/* lit ticks [lo, hi) */
-	int		 ramp0, ramp_len;
-	lv_color_t	 c0, c1;
-	int		 needle;	/* needle tick, -1 = hidden */
+	lv_obj_t *obj;
+	int32_t cx, cy; /* arc center, relative to obj */
+	int32_t r_in, r_out;
+	float a0, a1; /* first and last tick angle, deg CW */
+	int n;
+	int majors; /* major scale intervals */
+	int lo, hi; /* lit ticks [lo, hi) */
+	int ramp0, ramp_len;
+	lv_color_t c0, c1;
+	int needle; /* needle tick, -1 = hidden */
 };
 
 static float
@@ -71,7 +71,7 @@ ui_comb_color(const ui_comb_t *c, int i)
 	t = (float)abs(i - c->ramp0) / (float)c->ramp_len;
 	if (t > 1.0f)
 		t = 1.0f;
-	t *= t;		/* stay saturated longer, brighten near the end */
+	t *= t; /* stay saturated longer, brighten near the end */
 	return (lv_color_mix(c->c1, c->c0, (uint8_t)lroundf(t * 255.0f)));
 }
 
@@ -132,13 +132,12 @@ draw_cb(lv_event_t *e)
 		for (s = 0; s < FACE_SEGS; s++) {
 			nd = -90 + s * (90 + hi_nd) / (FACE_SEGS - 1);
 			ld.color = nd < 0 ? lv_color_darken(col, -nd) :
-			    lv_color_lighten(col, nd);
+					    lv_color_lighten(col, nd);
 			draw_radial(layer, &ld, c, &a, ang, r_face + s * seg_l,
 			    r_face + (s + 1) * seg_l);
 		}
 		ld.color = lv_color_darken(col, 140);
-		draw_radial(layer, &ld, c, &a, ang, c->r_in,
-		    r_face - BAND_GAP);
+		draw_radial(layer, &ld, c, &a, ang, c->r_in, r_face - BAND_GAP);
 	}
 
 	/* Scale ring: minor dots, brighter square majors. */
@@ -189,8 +188,8 @@ draw_cb(lv_event_t *e)
 }
 
 ui_comb_t *
-ui_comb_create(lv_obj_t *parent, int32_t cx, int32_t cy, int32_t r,
-    int32_t w, float a0, float a1, int n, int majors)
+ui_comb_create(lv_obj_t *parent, int32_t cx, int32_t cy, int32_t r, int32_t w,
+    float a0, float a1, int n, int majors)
 {
 	ui_comb_t *c;
 	float ang, rad, rr[2];

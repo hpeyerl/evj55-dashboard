@@ -14,26 +14,32 @@
 #include <stdio.h>
 #include <string.h>
 
-#define GRID_X		12
-#define GRID_Y		110
-#define GRID_W		(LCD_H_RES - GRID_X - NAV_SAFE_RIGHT)
-#define GRID_H		(LCD_V_RES - BOT_H - 92 - 34)
-#define CARD_GAP	8
-#define CARD_PAD	6
-#define CARD_BORDER	2
-#define CARD_HDR_H	62	/* name + voltage + temperature lines */
-#define CELL_GAP	3
-#define ONE_ROW_MAX	10	/* more modules than this use two rows */
+#define GRID_X 12
+#define GRID_Y 110
+#define GRID_W (LCD_H_RES - GRID_X - NAV_SAFE_RIGHT)
+#define GRID_H (LCD_V_RES - BOT_H - 92 - 34)
+#define CARD_GAP 8
+#define CARD_PAD 6
+#define CARD_BORDER 2
+#define CARD_HDR_H 62 /* name + voltage + temperature lines */
+#define CELL_GAP 3
+#define ONE_ROW_MAX 10 /* more modules than this use two rows */
 
 enum {
-	BS_MODS, BS_PACK, BS_SOC, BS_LOW, BS_HIGH, BS_DELTA, BS_MODDLT,
-	BS_TEMP, BS_CURR, BS_N
+	BS_MODS,
+	BS_PACK,
+	BS_SOC,
+	BS_LOW,
+	BS_HIGH,
+	BS_DELTA,
+	BS_MODDLT,
+	BS_TEMP,
+	BS_CURR,
+	BS_N
 };
 
-static const char *const bs_name[BS_N] = {
-	"MODULES", "PACK", "SOC", "MIN CELL", "MAX CELL", "CELL DLT",
-	"MOD DLT", "AVG TEMP", "CURRENT"
-};
+static const char *const bs_name[BS_N] = {"MODULES", "PACK", "SOC", "MIN CELL",
+    "MAX CELL", "CELL DLT", "MOD DLT", "AVG TEMP", "CURRENT"};
 
 struct mod_card {
 	lv_obj_t *card;
@@ -49,15 +55,15 @@ struct mod_card {
  * Cards are titled by place, not by PolyBMS's controller label ("CAN0"),
  * which would read as one of the truck's CAN1-3 buses.
  */
-#define BUS_FRONT	0
-#define BUS_REAR	1
+#define BUS_FRONT 0
+#define BUS_REAR 1
 
 static lv_obj_t *s_scr;
 static lv_obj_t *s_grid;
 static lv_obj_t *s_sumval[BS_N];
 static struct mod_card s_card[BMS_MAX_MODULES];
-static BmsData s_built;		/* snapshot the current cards were built for */
-static uint32_t s_drawn_ms;	/* g_bms.last_update_ms last drawn */
+static BmsData s_built;	    /* snapshot the current cards were built for */
+static uint32_t s_drawn_ms; /* g_bms.last_update_ms last drawn */
 static bool s_drawn;
 
 /* f: 0 (lowest) .. 1 (highest). Blue -> green -> red, dimmed by scale. */
@@ -150,8 +156,8 @@ set_text(lv_obj_t *lbl, const char *fmt, float v)
 }
 
 static void
-build_card(struct mod_card *mc, const BmsModule *bm, int x, int y, int w,
-    int h, int cols)
+build_card(struct mod_card *mc, const BmsModule *bm, int x, int y, int w, int h,
+    int cols)
 {
 	char name[2 * BMS_LABEL_LEN + 2];
 	const char *place;
@@ -179,11 +185,11 @@ build_card(struct mod_card *mc, const BmsModule *bm, int x, int y, int w,
 	    place_color(bm, CLR_TEXT_BRIGHT));
 	lv_label_set_long_mode(lbl, LV_LABEL_LONG_CLIP);
 	lv_obj_set_width(lbl, w);
-	mc->volts = make_label(mc->card, "--", &lv_font_montserrat_14,
-	    CLR_TEXT_BRIGHT);
+	mc->volts =
+	    make_label(mc->card, "--", &lv_font_montserrat_14, CLR_TEXT_BRIGHT);
 	lv_obj_set_pos(mc->volts, 0, 23);
-	mc->temps = make_label(mc->card, "--", &lv_font_montserrat_14,
-	    CLR_TEXT_MID);
+	mc->temps =
+	    make_label(mc->card, "--", &lv_font_montserrat_14, CLR_TEXT_MID);
 	lv_obj_set_pos(mc->temps, 0, 41);
 
 	if (bm->num_cells == 0)
@@ -316,10 +322,15 @@ update_summary(float mod_span)
 	set_text(s_sumval[BS_TEMP], "%.1f C", g_bms.avgTemp);
 	set_text(s_sumval[BS_CURR], "%.1f A", g_bms.currentA);
 	lv_obj_set_style_text_color(s_sumval[BS_DELTA],
-	    dmv < 30 ? CLR_GREEN : dmv < 100 ? CLR_ORANGE : CLR_RED, 0);
+	    dmv < 30	  ? CLR_GREEN :
+		dmv < 100 ? CLR_ORANGE :
+			    CLR_RED,
+	    0);
 	lv_obj_set_style_text_color(s_sumval[BS_MODDLT],
-	    mod_span < 0.30f ? CLR_GREEN :
-	    mod_span < 1.0f ? CLR_ORANGE : CLR_RED, 0);
+	    mod_span < 0.30f	? CLR_GREEN :
+		mod_span < 1.0f ? CLR_ORANGE :
+				  CLR_RED,
+	    0);
 }
 
 void
@@ -360,14 +371,18 @@ ui_bms_update(void)
 		set_text(mc->volts, "%.2f V", bm->voltage);
 		lv_obj_set_style_text_color(mc->volts,
 		    bms_heat(mod_span > 0.001f ?
-		    (bm->voltage - mod_lo) / mod_span : 0.5f, 1.0f), 0);
+			    (bm->voltage - mod_lo) / mod_span :
+			    0.5f,
+			1.0f),
+		    0);
 		lv_label_set_text_fmt(mc->temps, "%d/%d C", bm->t1, bm->t2);
 		lv_obj_set_style_border_color(mc->card,
 		    bm->faulted ? CLR_RED : CLR_BORDER, 0);
 		for (c = 0; c < bm->num_cells; c++) {
 			lv_obj_set_style_bg_color(mc->cell[c],
-			    bms_heat((bm->cells[c] - g_bms.lowCell) /
-			    cell_span, 0.55f), 0);
+			    bms_heat((bm->cells[c] - g_bms.lowCell) / cell_span,
+				0.55f),
+			    0);
 			set_text(mc->cell_lbl[c], "%.3f", bm->cells[c]);
 		}
 	}

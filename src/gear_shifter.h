@@ -14,10 +14,10 @@ extern "C" {
 #endif
 
 // Start the 20 ms TX task. Call once after twai_init().
-void   gear_shifter_start(void);
+void gear_shifter_start(void);
 
 // Request a gear: 0=P 1=R 2=N 3=D.  -1 stops transmitting.
-void   gear_shifter_request(int8_t gear);
+void gear_shifter_request(int8_t gear);
 
 // Returns the currently requested gear (-1 if none).
 int8_t gear_shifter_current(void);

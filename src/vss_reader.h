@@ -25,13 +25,13 @@ extern "C" {
 //   12 pulses/m * 1609.344 m/mile ~= 19312 pulses/mile.
 // Override once calibrated at a known speed in the vehicle.
 typedef struct {
-    double pulses_per_mile;      // the one number that maps pulses -> distance
-    double max_plausible_mph;    // discard faster than this (glitch gate)
-    int    avg_depth;            // period-averaging window (<= VSS_MAX_AVG_DEPTH)
-    double ema_alpha_slow;       // EMA when change is small
-    double ema_alpha_fast;       // EMA when change exceeds fast_threshold
-    double ema_fast_threshold_mph;
-    double stale_timeout_ms;     // no pulse for this long -> speed decays to 0
+	double pulses_per_mile;	  // the one number that maps pulses -> distance
+	double max_plausible_mph; // discard faster than this (glitch gate)
+	int avg_depth;	       // period-averaging window (<= VSS_MAX_AVG_DEPTH)
+	double ema_alpha_slow; // EMA when change is small
+	double ema_alpha_fast; // EMA when change exceeds fast_threshold
+	double ema_fast_threshold_mph;
+	double stale_timeout_ms; // no pulse for this long -> speed decays to 0
 } vss_cal_t;
 
 // Sensible defaults (fills *c).
@@ -39,7 +39,7 @@ void vss_default_cal(vss_cal_t *c);
 
 // Start the reader on the given gpiochip + line (VSS = "gpiochip3", 27).
 // Spawns an event thread. Returns 0 on success, <0 on error.
-int  vss_start(const char *chip, unsigned int line, const vss_cal_t *cal);
+int vss_start(const char *chip, unsigned int line, const vss_cal_t *cal);
 
 // Current smoothed speed in MPH (0.0 when stopped/stale). Thread-safe.
 double vss_speed_mph(void);

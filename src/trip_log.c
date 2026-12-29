@@ -43,27 +43,27 @@
 #include "can_parser.h"
 #include "trip_log.h"
 
-#define ROW_MS		100
-#define END_MS		10000	/* not running this long closes the trip */
-#define CAN_STALE_MS	3000
-#define SYNC_ROWS	10
-#define EXPIRE_ROWS	6000	/* 10 minutes */
-#define QLEN		256	/* entries, ~25 s of rows */
-#define LINE_LEN	384
-#define MAX_BYTES	(8ULL << 30)
-#define MIN_FREE	(64ULL << 20)
-#define NAME_MAX_LEN	64
-#define IDLE_BUF	32768	/* idle events held in RAM */
-#define IDLE_FLUSH_S	60
-#define AUX_LOW_V	11.8f
-#define AUX_OK_V	12.2f
-#define AUX_LOW_MS	2000
+#define ROW_MS 100
+#define END_MS 10000 /* not running this long closes the trip */
+#define CAN_STALE_MS 3000
+#define SYNC_ROWS 10
+#define EXPIRE_ROWS 6000 /* 10 minutes */
+#define QLEN 256	 /* entries, ~25 s of rows */
+#define LINE_LEN 384
+#define MAX_BYTES (8ULL << 30)
+#define MIN_FREE (64ULL << 20)
+#define NAME_MAX_LEN 64
+#define IDLE_BUF 32768 /* idle events held in RAM */
+#define IDLE_FLUSH_S 60
+#define AUX_LOW_V 11.8f
+#define AUX_OK_V 12.2f
+#define AUX_LOW_MS 2000
 
 enum { Q_OPEN, Q_LINE, Q_CLOSE, Q_EVENT, Q_FILE };
 
 struct qent {
-	int	kind;
-	char	text[LINE_LEN];	/* row, event, Q_OPEN name, Q_FILE "name\ntext" */
+	int kind;
+	char text[LINE_LEN]; /* row, event, Q_OPEN name, Q_FILE "name\ntext" */
 };
 
 static const char header[] =
@@ -77,48 +77,56 @@ static const char ev_header[] = "time,t_s,source,event,detail\n";
  * Sources: `stale_ms` blanks the columns, `silent_ms` logs an event.
  * Indexes are the S_* values below.
  */
-enum { S_VCU1, S_VCU2, S_VCU4, S_VCU5, S_SOC, S_CELLS, S_IMU, S_DCDC,
-    S_SHIFT, S_N };
+enum {
+	S_VCU1,
+	S_VCU2,
+	S_VCU4,
+	S_VCU5,
+	S_SOC,
+	S_CELLS,
+	S_IMU,
+	S_DCDC,
+	S_SHIFT,
+	S_N
+};
 
 static const struct {
-	const char	*name;
-	uint32_t	 stale_ms, silent_ms;
+	const char *name;
+	uint32_t stale_ms, silent_ms;
 } src_tab[S_N] = {
-	{ "VCU 0x510",		500,	1000 },
-	{ "VCU 0x511",		500,	1000 },
-	{ "VCU 0x513",		500,	1000 },
-	{ "VCU 0x514",		500,	1000 },
-	{ "BMS 0x355",		2000,	5000 },
-	{ "BMS 0x373",		2000,	5000 },
-	{ "IMU 0x532",		200,	1000 },
-	{ "DCDC",		2000,	5000 },
-	{ "Shifter 0x312",	2000,	5000 },
+    {"VCU 0x510", 500, 1000},
+    {"VCU 0x511", 500, 1000},
+    {"VCU 0x513", 500, 1000},
+    {"VCU 0x514", 500, 1000},
+    {"BMS 0x355", 2000, 5000},
+    {"BMS 0x373", 2000, 5000},
+    {"IMU 0x532", 200, 1000},
+    {"DCDC", 2000, 5000},
+    {"Shifter 0x312", 2000, 5000},
 };
 
-static const char *const opmodes[] = {
-	"Off", "Run", "Precharge", "PchFail", "Charge", "Preheat"
-};
-static const char *const derates[] = {
-	"UDClimLow", "UDClimHigh", "IDClimLow", "IDClimHigh", "TempLim"
-};
+static const char *const opmodes[] = {"Off", "Run", "Precharge", "PchFail",
+    "Charge", "Preheat"};
+static const char *const derates[] = {"UDClimLow", "UDClimHigh", "IDClimLow",
+    "IDClimHigh", "TempLim"};
 
-static char		 s_dir[256];
-static char		 s_mnt[256];	/* "" = don't remount */
-static bool		 s_enabled;
-static pthread_mutex_t	 s_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t	 s_cond = PTHREAD_COND_INITIALIZER;
-static struct qent	 s_q[QLEN];
-static int		 s_head, s_tail;	/* tail = next to write */
-static unsigned		 s_dropped;
+static char s_dir[256];
+static char s_mnt[256]; /* "" = don't remount */
+static bool s_enabled;
+static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t s_cond = PTHREAD_COND_INITIALIZER;
+static struct qent s_q[QLEN];
+static int s_head, s_tail; /* tail = next to write */
+static unsigned s_dropped;
 
 /* main-loop state */
-static bool		 s_active;
-static uint32_t		 s_t0, s_next, s_last_live;
-static bool		 s_heard[S_N];
-static bool		 s_v5_init;	/* 0x514 values seen once */
-static int		 s_opmode, s_lasterr, s_derate, s_invstat;
-static bool		 s_aux_low;
-static uint32_t		 s_aux_low_since;
+static bool s_active;
+static uint32_t s_t0, s_next, s_last_live;
+static bool s_heard[S_N];
+static bool s_v5_init; /* 0x514 values seen once */
+static int s_opmode, s_lasterr, s_derate, s_invstat;
+static bool s_aux_low;
+static uint32_t s_aux_low_since;
 
 static bool
 enqueue(int kind, const char *text)
@@ -147,13 +155,14 @@ trip_log_name_ok(const char *name)
 
 	n = strlen(name);
 	return (n > 9 && n < NAME_MAX_LEN &&
-	    (strncmp(name, "trip-", 5) == 0 || strncmp(name, "idle-", 5) == 0) &&
+	    (strncmp(name, "trip-", 5) == 0 ||
+		strncmp(name, "idle-", 5) == 0) &&
 	    strcmp(name + n - 4, ".csv") == 0 && strchr(name, '/') == NULL);
 }
 
 struct tfile {
-	char	name[NAME_MAX_LEN];
-	off_t	size;
+	char name[NAME_MAX_LEN];
+	off_t size;
 };
 
 /* By the time in the name, so trip- and idle- files interleave. */
@@ -301,7 +310,8 @@ save_file(const char *name, const char *text, bool rw)
 		fputs(text, f);
 		close_file(f);
 		if (rename(tmp, path) != 0)
-			fprintf(stderr, "trip: %s: %s\n", path, strerror(errno));
+			fprintf(stderr, "trip: %s: %s\n", path,
+			    strerror(errno));
 		if ((dfd = open(s_dir, O_RDONLY | O_DIRECTORY)) >= 0) {
 			fsync(dfd);
 			close(dfd);
@@ -312,10 +322,10 @@ save_file(const char *name, const char *text, bool rw)
 }
 
 /* Idle events: writer-thread state. */
-static char	 w_idle[IDLE_BUF];
-static size_t	 w_idle_len;
-static time_t	 w_idle_first;
-static char	 w_idle_name[NAME_MAX_LEN];	/* "" = start a new file */
+static char w_idle[IDLE_BUF];
+static size_t w_idle_len;
+static time_t w_idle_first;
+static char w_idle_name[NAME_MAX_LEN]; /* "" = start a new file */
 
 /* Append the held idle events, the card writable only meanwhile. */
 static void
@@ -349,7 +359,7 @@ idle_add(const char *line)
 	if (w_idle_len == 0)
 		w_idle_first = time(NULL);
 	if (w_idle_len + n > sizeof(w_idle))
-		return;		/* full until the next flush */
+		return; /* full until the next flush */
 	memcpy(w_idle + w_idle_len, line, n);
 	w_idle_len += n;
 }
@@ -406,7 +416,7 @@ writer(void *arg)
 			expire(NULL, NULL);
 			f = open_file(name, "w", header);
 			fe = open_file(ename, "w", ev_header);
-			if (fe != NULL)	/* events held since the last trip */
+			if (fe != NULL) /* events held since the last trip */
 				fwrite(w_idle, 1, w_idle_len, fe);
 			w_idle_len = 0;
 			if (f != NULL)
@@ -481,7 +491,8 @@ opmode_name(int m)
 {
 
 	return (m >= 0 && m < (int)(sizeof(opmodes) / sizeof(opmodes[0])) ?
-	    opmodes[m] : "?");
+		opmodes[m] :
+		"?");
 }
 
 static uint32_t
@@ -490,15 +501,24 @@ src_last(int s)
 	const DashData *d = &g_dash;
 
 	switch (s) {
-	case S_VCU1:	return (d->last_ms_0x510);
-	case S_VCU2:	return (d->last_ms_0x511);
-	case S_VCU4:	return (d->last_ms_0x125);
-	case S_VCU5:	return (d->last_ms_0x514);
-	case S_SOC:	return (d->last_ms_0x355);
-	case S_CELLS:	return (d->last_ms_0x373);
-	case S_IMU:	return (d->last_ms_0x532);
-	case S_DCDC:	return (d->last_ms_dcdc);
-	case S_SHIFT:	return (d->last_ms_0x312);
+	case S_VCU1:
+		return (d->last_ms_0x510);
+	case S_VCU2:
+		return (d->last_ms_0x511);
+	case S_VCU4:
+		return (d->last_ms_0x125);
+	case S_VCU5:
+		return (d->last_ms_0x514);
+	case S_SOC:
+		return (d->last_ms_0x355);
+	case S_CELLS:
+		return (d->last_ms_0x373);
+	case S_IMU:
+		return (d->last_ms_0x532);
+	case S_DCDC:
+		return (d->last_ms_dcdc);
+	case S_SHIFT:
+		return (d->last_ms_0x312);
 	}
 	return (0);
 }
@@ -545,8 +565,10 @@ check_events(uint32_t now)
 		}
 		for (b = 0; s_v5_init && b < 5; b++)
 			if ((d->vcu_derate ^ s_derate) & (1 << b))
-				event(now, "VCU", (d->vcu_derate & (1 << b)) ?
-				    "derate set" : "derate clear", derates[b]);
+				event(now, "VCU",
+				    (d->vcu_derate & (1 << b)) ? "derate set" :
+								 "derate clear",
+				    derates[b]);
 		if (s_v5_init && d->vcu_invstat != s_invstat) {
 			snprintf(buf, sizeof(buf), "%d->%d", s_invstat,
 			    d->vcu_invstat);
@@ -592,7 +614,7 @@ trip_log_start(const char *dir, const char *mnt)
 	if (pthread_create(&th, NULL, writer, NULL) != 0)
 		return (-1);
 	pthread_detach(th);
-	remount(false);		/* in case a restart left it rw mid-trip */
+	remount(false); /* in case a restart left it rw mid-trip */
 	s_enabled = true;
 	s_opmode = -1;
 	event(0, "DASH", "start", "");
@@ -722,7 +744,7 @@ trip_log_poll(uint32_t now)
 	format_row(line, sizeof(line), now);
 	enqueue(Q_LINE, line);
 	s_next += ROW_MS;
-	if ((int32_t)(now - s_next) > 1000)	/* fell behind: resync */
+	if ((int32_t)(now - s_next) > 1000) /* fell behind: resync */
 		s_next = now + ROW_MS;
 }
 
@@ -741,10 +763,10 @@ trip_log_list_json(void)
 		return (NULL);
 	}
 	off = snprintf(out, len, "[");
-	for (i = n - 1; i >= 0; i--)	/* newest first */
+	for (i = n - 1; i >= 0; i--) /* newest first */
 		off += snprintf(out + off, len - off,
-		    "%s{\"name\":\"%s\",\"bytes\":%lld}",
-		    i == n - 1 ? "" : ",", v[i].name, (long long)v[i].size);
+		    "%s{\"name\":\"%s\",\"bytes\":%lld}", i == n - 1 ? "" : ",",
+		    v[i].name, (long long)v[i].size);
 	snprintf(out + off, len - off, "]");
 	free(v);
 	return (out);

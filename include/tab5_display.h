@@ -18,7 +18,7 @@
 extern "C" {
 #endif
 
-esp_err_t              tab5_display_init(lv_display_t **disp_out);
+esp_err_t tab5_display_init(lv_display_t **disp_out);
 esp_lcd_panel_handle_t tab5_get_panel(void);
 
 #ifdef __cplusplus

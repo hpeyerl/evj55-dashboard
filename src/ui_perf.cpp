@@ -20,34 +20,34 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#define GM_FULL_G	0.8f	/* g at the outer ring */
-#define GM_SIGN		1.0f	/* +1 felt force, -1 acceleration vector */
-#define GM_TRAIL	40	/* samples, ~1.6 s at 25 Hz */
-#define GM_STALE_MS	500
+#define GM_FULL_G 0.8f /* g at the outer ring */
+#define GM_SIGN 1.0f   /* +1 felt force, -1 acceleration vector */
+#define GM_TRAIL 40    /* samples, ~1.6 s at 25 Hz */
+#define GM_STALE_MS 500
 
-#define LT_STOP_KMH	0.5f
-#define LT_START_KMH	1.0f
-#define LT_END_KMH	100.0f
-#define LT_QTR_M	402.336f
-#define LT_ARM_MS	500
-#define LT_MAX_MS	60000
+#define LT_STOP_KMH 0.5f
+#define LT_START_KMH 1.0f
+#define LT_END_KMH 100.0f
+#define LT_QTR_M 402.336f
+#define LT_ARM_MS 500
+#define LT_MAX_MS 60000
 
-#define CLR_RING	lv_color_hex(0x22324F)
-#define CLR_DISC	lv_color_hex(0x0B1220)
-#define CLR_DOT		lv_color_hex(0xFFF6E8)
-#define CLR_GLOW	lv_color_hex(0xFFB347)
-#define CLR_READY	lv_color_hex(0x5EF0B0)
+#define CLR_RING lv_color_hex(0x22324F)
+#define CLR_DISC lv_color_hex(0x0B1220)
+#define CLR_DOT lv_color_hex(0xFFF6E8)
+#define CLR_GLOW lv_color_hex(0xFFB347)
+#define CLR_READY lv_color_hex(0x5EF0B0)
 
 /* ---- G meter ---- */
 
 static struct {
-	lv_obj_t	*obj;
-	lv_obj_t	*lbl_g, *lbl_peak;
-	int32_t		 r;
-	float		 tx[GM_TRAIL], ty[GM_TRAIL];	/* dot offsets, px */
-	int		 head, count;
-	bool		 live;
-	float		 acc, brk, lat;
+	lv_obj_t *obj;
+	lv_obj_t *lbl_g, *lbl_peak;
+	int32_t r;
+	float tx[GM_TRAIL], ty[GM_TRAIL]; /* dot offsets, px */
+	int head, count;
+	bool live;
+	float acc, brk, lat;
 } gm;
 
 static void
@@ -234,8 +234,8 @@ ui_gmeter_update(float ax, float ay, uint32_t last_ms, uint32_t now)
 	gm.lat = fmaxf(gm.lat, fabsf(ay));
 	snprintf(buf, sizeof(buf), "%.2f g", sqrtf(ax * ax + ay * ay));
 	lv_label_set_text(gm.lbl_g, buf);
-	snprintf(buf, sizeof(buf), "ACC %.2f   BRK %.2f   LAT %.2f",
-	    gm.acc, gm.brk, gm.lat);
+	snprintf(buf, sizeof(buf), "ACC %.2f   BRK %.2f   LAT %.2f", gm.acc,
+	    gm.brk, gm.lat);
 	lv_label_set_text(gm.lbl_peak, buf);
 }
 
@@ -244,16 +244,16 @@ ui_gmeter_update(float ax, float ay, uint32_t last_ms, uint32_t now)
 enum { LT_IDLE, LT_ARMED, LT_RUN, LT_DONE };
 
 static struct {
-	lv_obj_t	*lbl_time, *lbl_state, *lbl_best, *lbl_qtr, *bar;
-	int		 st;
-	uint32_t	 stop_since;
-	float		 t0;		/* run start, ms (interpolated) */
-	float		 best;		/* 0-100 s, 0 = none */
-	float		 best_q;	/* 1/4 mi s, 0 = none */
-	bool		 got100, gotq;	/* this run */
-	float		 dist;		/* m since start */
-	float		 prev_kmh;
-	uint32_t	 prev_ms;
+	lv_obj_t *lbl_time, *lbl_state, *lbl_best, *lbl_qtr, *bar;
+	int st;
+	uint32_t stop_since;
+	float t0;	   /* run start, ms (interpolated) */
+	float best;	   /* 0-100 s, 0 = none */
+	float best_q;	   /* 1/4 mi s, 0 = none */
+	bool got100, gotq; /* this run */
+	float dist;	   /* m since start */
+	float prev_kmh;
+	uint32_t prev_ms;
 } lt;
 
 /* Time (ms) at which speed crossed `kmh` between the last two samples. */
@@ -391,8 +391,8 @@ ui_launch_update(float kmh, uint32_t now)
 		break;
 	case LT_RUN:
 		el = (now - lt.t0) / 1000.0f;
-		dd = (lt.prev_kmh + kmh) / 2.0f / 3.6f *
-		    (now - lt.prev_ms) / 1000.0f;
+		dd = (lt.prev_kmh + kmh) / 2.0f / 3.6f * (now - lt.prev_ms) /
+		    1000.0f;
 		if (!lt.got100 && kmh >= LT_END_KMH) {
 			t1 = lt_cross(LT_END_KMH, kmh, now);
 			lt.got100 = true;
@@ -409,7 +409,8 @@ ui_launch_update(float kmh, uint32_t now)
 			f = (LT_QTR_M - lt.dist) / dd;
 			t1 = lt.prev_ms + f * (float)(now - lt.prev_ms);
 			lt.gotq = true;
-			if (lt.best_q == 0.0f || (t1 - lt.t0) / 1000.0f < lt.best_q)
+			if (lt.best_q == 0.0f ||
+			    (t1 - lt.t0) / 1000.0f < lt.best_q)
 				lt.best_q = (t1 - lt.t0) / 1000.0f;
 			lt_show_best();
 			snprintf(buf, sizeof(buf), "1/4 mi %.2f s @ %.0f km/h",
@@ -430,11 +431,12 @@ ui_launch_update(float kmh, uint32_t now)
 				snprintf(buf, sizeof(buf), "%.2f s", el);
 				lv_label_set_text(lt.lbl_time, buf);
 				lv_bar_set_value(lt.bar,
-				    (int32_t)fminf(kmh, LT_END_KMH), LV_ANIM_OFF);
+				    (int32_t)fminf(kmh, LT_END_KMH),
+				    LV_ANIM_OFF);
 			}
 			if (!lt.gotq) {
-				snprintf(buf, sizeof(buf), "1/4 mi %.2f s  %.0f m",
-				    el, lt.dist);
+				snprintf(buf, sizeof(buf),
+				    "1/4 mi %.2f s  %.0f m", el, lt.dist);
 				lv_label_set_text(lt.lbl_qtr, buf);
 			}
 		}

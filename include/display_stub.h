@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-esp_err_t              display_stub_init(lv_display_t **disp_out);
+esp_err_t display_stub_init(lv_display_t **disp_out);
 esp_lcd_panel_handle_t display_stub_get_panel(void);
 
 // Returns pointer to the most recently completed RGB565 snapshot.

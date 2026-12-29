@@ -16,17 +16,17 @@
 #include "http_api.h"
 #include "sim.h"
 
-#define G		9.81f
-#define MASS_KG		2600.0f
-#define MS_TO_MPH	2.23694f
-#define STOP_MS		3000
-#define SLALOM_MS	10000
+#define G 9.81f
+#define MASS_KG 2600.0f
+#define MS_TO_MPH 2.23694f
+#define STOP_MS 3000
+#define SLALOM_MS 10000
 
 enum { PH_STOP, PH_LAUNCH, PH_SLALOM, PH_BRAKE };
 
-static int	 phase = PH_STOP;
-static uint32_t	 phase_t0, last_ms;
-static float	 v;		/* m/s */
+static int phase = PH_STOP;
+static uint32_t phase_t0, last_ms;
+static float v; /* m/s */
 
 static float
 noise(float amp)
@@ -87,14 +87,16 @@ sim_step(uint32_t now)
 
 	/* traction + aero + rolling, regen capped like a real pack would be */
 	kw = (MASS_KG * ax * G * v + 0.5f * 1.2f * 0.9f * 3.0f * v * v * v +
-	    0.015f * MASS_KG * G * v) / 1000.0f;
+		 0.015f * MASS_KG * G * v) /
+	    1000.0f;
 	kw = fmaxf(-80.0f, fminf(200.0f, kw));
 
 	t = now / 1000.0f;
 	g_dash.speed = v * MS_TO_MPH;
 	g_dash.power_kw = isnan(http_sim_kw) ? kw : http_sim_kw;
 	g_dash.soc_pct = isnan(http_sim_soc) ?
-	    50.0f + 45.0f * sinf(t * 0.015f) : http_sim_soc;
+	    50.0f + 45.0f * sinf(t * 0.015f) :
+	    http_sim_soc;
 	g_dash.pack_volts = 390.0f + 10.0f * sinf(t * 0.01f);
 	g_dash.pack_amps = g_dash.power_kw * 1000.0f / g_dash.pack_volts;
 	g_dash.inverter_temp_c = 40.0f + 20.0f * sinf(t * 0.0075f);
@@ -102,31 +104,33 @@ sim_step(uint32_t now)
 	g_dash.batt_temp_c = 25.0f + 10.0f * sinf(t * 0.005f);
 	g_dash.aux_volts = 13.5f + 0.5f * sinf(t * 0.02f);
 	g_dash.gear = 3;
-	g_bms.cfgModules = 8;	/* the eco pane's range */
+	g_bms.cfgModules = 8; /* the eco pane's range */
 	g_dash.dcdc_volts = g_dash.aux_volts;
 	g_dash.dcdc_amps = 25.0f + 15.0f * sinf(t * 0.05f) +
 	    (phase == PH_BRAKE ? 20.0f : 0.0f);
 	g_dash.dcdc_temp_c = 35.0f;
 	g_dash.last_ms_dcdc = now;
-	g_dash.last_ms_0x511 = g_dash.last_ms_0x125 = g_dash.last_ms_0x514 = now;
+	g_dash.last_ms_0x511 = g_dash.last_ms_0x125 = g_dash.last_ms_0x514 =
+	    now;
 	g_dash.last_ms_0x355 = g_dash.last_ms_0x373 = now;
 	/* Run (temps not greyed) unless /api/sim pins it, e.g. 0 to end a trip */
 	g_dash.vcu_opmode = http_sim_opmode >= 0 ? (uint8_t)http_sim_opmode : 1;
-	g_dash.last_ms_0x510 = now;	/* the trip recorder keys on 0x510 */
+	g_dash.last_ms_0x510 = now; /* the trip recorder keys on 0x510 */
 	g_dash.vcu_rpm = (int16_t)(v * MS_TO_MPH / 0.0085f);
 	g_dash.vcu_dir = 1;
-	g_dash.vcu_potnom = phase == PH_LAUNCH ? 100.0f : phase == PH_SLALOM ?
-	    25.0f : 0.0f;
+	g_dash.vcu_potnom = phase == PH_LAUNCH ? 100.0f :
+	    phase == PH_SLALOM		       ? 25.0f :
+						 0.0f;
 	g_dash.vcu_brake = phase == PH_BRAKE;
 	g_dash.vcu_torque = (int16_t)(g_dash.vcu_potnom * 30.0f);
 	g_dash.vcu_udc = g_dash.pack_volts - g_dash.pack_amps * 0.05f;
 	g_dash.vcu_inv_udc = g_dash.vcu_udc - 1.5f;
-	g_dash.vcu_idc = -g_dash.pack_amps;	/* Zombie: - = discharging */
+	g_dash.vcu_idc = -g_dash.pack_amps; /* Zombie: - = discharging */
 	g_dash.vcu_range = 1;
 	g_dash.vcu_gearfb = 1;
 	g_dash.vcu_invstat = 1;
-	g_dash.bms_cell_min_v = 3.40f + g_dash.soc_pct * 0.007f -
-	    g_dash.pack_amps * 0.0004f;
+	g_dash.bms_cell_min_v =
+	    3.40f + g_dash.soc_pct * 0.007f - g_dash.pack_amps * 0.0004f;
 	g_dash.bms_cell_max_v = g_dash.bms_cell_min_v + 0.03f;
 	g_dash.bms_temp_min_c = 18.0f;
 	g_dash.bms_temp_max_c = 22.0f;

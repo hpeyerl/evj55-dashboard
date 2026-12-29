@@ -37,34 +37,34 @@ extern "C" {
 // ── Pin defaults (from hat_pins.h; override via -D flags if needed) ──────
 #include "hat_pins.h"
 #ifndef EPB_OUT_PIN
-  #define EPB_OUT_PIN    HAT_EPB_OUT
+#define EPB_OUT_PIN HAT_EPB_OUT
 #endif
 #ifndef EPB_GREEN_PIN
-  #define EPB_GREEN_PIN  HAT_EPB_GRN
+#define EPB_GREEN_PIN HAT_EPB_GRN
 #endif
 #ifndef EPB_RED_PIN
-  #define EPB_RED_PIN    HAT_EPB_RED
+#define EPB_RED_PIN HAT_EPB_RED
 #endif
 
 // ── Timing ────────────────────────────────────────────────────
 #ifndef EPB_PULSE_MS
-  #define EPB_PULSE_MS  200   // button press duration in ms
+#define EPB_PULSE_MS 200 // button press duration in ms
 #endif
 
 // ── Safety threshold ──────────────────────────────────────────
 #ifndef EPB_MAX_ENGAGE_KPH
-  #define EPB_MAX_ENGAGE_KPH  5.0f
+#define EPB_MAX_ENGAGE_KPH 5.0f
 #endif
 
 // ── Gear value for Drive (from can_parser.h) ──────────────────
-#define EPB_GEAR_D  3
+#define EPB_GEAR_D 3
 
 // ── EPB state ─────────────────────────────────────────────────
 typedef enum {
-    EPB_STATE_UNKNOWN  = 0,  // both inputs inactive (power off / fault)
-    EPB_STATE_RELEASED = 1,  // green active only
-    EPB_STATE_APPLIED  = 2,  // red active only
-    EPB_STATE_SERVICE  = 3,  // both active simultaneously
+	EPB_STATE_UNKNOWN = 0,	// both inputs inactive (power off / fault)
+	EPB_STATE_RELEASED = 1, // green active only
+	EPB_STATE_APPLIED = 2,	// red active only
+	EPB_STATE_SERVICE = 3,	// both active simultaneously
 } epb_state_t;
 
 // ── Public API ────────────────────────────────────────────────
