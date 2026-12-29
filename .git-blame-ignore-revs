@@ -1,0 +1,4 @@
+# Formatting-only commits; git blame skips them when
+# git config blame.ignoreRevsFile .git-blame-ignore-revs
+# BSD KNF reformat
+e9993ece70601247425f6b78cb9906a9d8672c6e
