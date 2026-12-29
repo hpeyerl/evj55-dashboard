@@ -2,127 +2,67 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // =============================================================
-//  main_linux.c - EV Dashboard, Linux/Pi5 prototype entry point
+//  main_linux.cpp - EV Dashboard entry point (Linux, Radxa CM3).
 //
-//  Reuses the portable LVGL UI (../src/dashboard_ui.cpp) unchanged.
-//  Replaces the ESP-IDF FreeRTOS/TWAI main with:
-//    - DRM/KMS display (the DSI panel is already a DRM device)
-//    - evdev touch (the Goodix GT911 shows up as a Linux input dev)
-//    - DASH_SIM=1: a simulated drive (sim.c) instead of CAN
+//  - display: fbdev, rotated in software to 1920x720 landscape
+//  - touch: evdev (the GT911 shows up as a Linux input device)
+//  - data: SocketCAN can0 (Zombie, PolyBMS, IMU, shifter) and can1
+//    (passive), or DASH_SIM=1 for a simulated drive (sim.c)
 //
-//  Usage:
-//    ./dashboard [drm_device] [touch_event_device]
-//    e.g. ./dashboard /dev/dri/card0 /dev/input/event4
-//  Both args optional; drm defaults to /dev/dri/card0, touch is
-//  skipped if not given.
+//  Usage: dashboard [fb_device] [touch_event_device]
+//  Defaults: /dev/fb0, touch auto-detected.
 // =============================================================
-#include <stdio.h>
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
-#include <math.h>
-#include <time.h>
-#include <unistd.h>
 #include <dirent.h>
 #include <fcntl.h>
-#include <sys/socket.h>
-#include <sys/ioctl.h>
+#include <math.h>
 #include <net/if.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
 #include <linux/can.h>
 #include <linux/can/raw.h>
 
 #include "lvgl.h"
 #include "dashboard_ui.h"
-#include "can_parser.h"	  // DashData
-#include "vss_reader.h"	  // VSS speed reader (GPIO3_D3 pulse -> mph)
-#include "gear_shifter.h" // gear_shifter_current()
-#include "bms_sdo.h"	  // bms_sdo_start(), bms_sdo_poll()
+#include "can_parser.h"
+#include "vss_reader.h"
+#include "bms_sdo.h"
 #include "sim.h"
 #include "trip_log.h"
 #include "odometer.h"
-#include "http_api.h" // http_api_start()
+#include "http_api.h"
 
-// Auto-detect the touchscreen's evdev node by scanning input device names.
-// Returns a static "/dev/input/eventN" path, or NULL if none found.
-static const char *
-find_touch_device(void)
-{
-	static char path[64];
-	DIR *d = opendir("/sys/class/input");
-	if (!d)
-		return NULL;
-	struct dirent *e;
-	const char *found = NULL;
-	while ((e = readdir(d)) != NULL) {
-		if (strncmp(e->d_name, "event", 5) != 0)
-			continue;
-		char namep[160], name[128] = {0};
-		snprintf(namep, sizeof namep, "/sys/class/input/%s/device/name",
-		    e->d_name);
-		FILE *f = fopen(namep, "r");
-		if (!f)
-			continue;
-		if (fgets(name, sizeof name, f) &&
-		    (strstr(name, "Goodix") ||
-			strstr(name,
-			    "goodix") || /* Rockchip BSP names it "goodix-ts" */
-			strstr(name, "Touch") ||
-			strstr(name, "touch"))) {
-			snprintf(path, sizeof path, "/dev/input/%s", e->d_name);
-			found = path;
-		}
-		fclose(f);
-		if (found)
-			break;
-	}
-	closedir(d);
-	return found;
-}
+#define SDO_TX_ID 0x603 /* to the Zombie (node 3) */
+#define SDO_RX_ID 0x583 /* from the Zombie */
+#define SDO_WRITE 0x23	/* expedited download, 4 bytes */
+#define SDO_READ 0x40	/* initiate upload */
+#define CAN_BITRATE 500000
+#define LOOP_US (30 * 1000) /* ~33 fps */
 
-// Open a non-blocking SocketCAN RAW socket bound to `iface`; -1 if unavailable.
-static int
-open_can_socket(const char *iface)
-{
-	int s = socket(PF_CAN, SOCK_RAW, CAN_RAW);
-	if (s < 0)
-		return -1;
-	struct ifreq ifr;
-	memset(&ifr, 0, sizeof ifr);
-	strncpy(ifr.ifr_name, iface, IFNAMSIZ - 1);
-	if (ioctl(s, SIOCGIFINDEX, &ifr) < 0) {
-		close(s);
-		return -1;
-	}
-	struct sockaddr_can addr;
-	memset(&addr, 0, sizeof addr);
-	addr.can_family = AF_CAN;
-	addr.can_ifindex = ifr.ifr_ifindex;
-	if (bind(s, (struct sockaddr *)&addr, sizeof addr) < 0) {
-		close(s);
-		return -1;
-	}
-	fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
-	return s;
-}
-
-// CAN TX socket, set once the RX socket is bound (SocketCAN raw is bidirectional).
-// -1 until then / in SIM mode, in which case a param write is a no-op + log.
-static int s_can_tx_fd = -1;
-// VCU params the UI shows from SDO read-back (never from what we asked for).
-// Each is polled ~1 Hz until answered, re-read ~200 ms after our own write, and
-// re-read every VCU_RESYNC_MS so a Zombie reboot or an M5Dial write shows up.
-#define REGEN_PARAM 61 // regenmax (slider + regen button)
-#define GEAR_PARAM 27  // Gear: 0=LOW 1=HIGH 2=AUTO 3=HI-LO (RANGE badge)
-// MotActive: 0=MG1+2 1=MG1 2=MG2 3=BLEND (MOTOR badge)
-#define MOTACTIVE_PARAM 129
+/*
+ * Zombie params the UI shows from SDO read-back, never from what was
+ * asked for. Each is read ~1 Hz until answered, ~200 ms after our own
+ * write, and every VCU_RESYNC_MS, so a Zombie reboot or an M5Dial write
+ * shows up.
+ */
+#define REGEN_PARAM 61	    /* regenmax (slider + REGEN button) */
+#define GEAR_PARAM 27	    /* Gear: 0 LOW 1 HIGH 2 AUTO 3 HI-LO */
+#define MOTACTIVE_PARAM 129 /* MotActive: 0 MG1+2 1 MG1 2 MG2 3 BLEND */
 #define VCU_RESYNC_MS 5000
+
 struct vcu_watch {
 	uint16_t id;
-	bool done;	 // answered since last re-arm
-	bool resync;	 // set by our own write
-	uint32_t req_t0; // last read request (0 = never)
-	uint32_t ok_t0;	 // last answer
+	bool done;	 /* answered since last re-arm */
+	bool resync;	 /* set by our own write */
+	uint32_t req_t0; /* last read request (0 = never) */
+	uint32_t ok_t0;	 /* last answer */
 };
+
 static struct vcu_watch s_watch[] = {
     {REGEN_PARAM, false, false, 0, 0},
     {GEAR_PARAM, false, false, 0, 0},
@@ -130,339 +70,429 @@ static struct vcu_watch s_watch[] = {
 };
 #define N_WATCH ((int)(sizeof(s_watch) / sizeof(s_watch[0])))
 
-// Platform hook the shared UI calls on regen-slider release. Sends an expedited
-// SDO download (mirrors src/sdo_manager.c prv_send_frame): CAN 0x603,
-// cmd 0x23, index 0x2100|(id>>8), subindex id&0xFF, value x32 little-endian.
-extern "C" void
-dashboard_trip_reset(void)
-{
-	odo_trip_reset();
-}
+/* TX on the can0 RX socket (raw sockets are bidirectional); -1 = none. */
+static int s_can_tx_fd = -1;
+static uint64_t s_canload_bits; /* bus-load accumulator */
 
-extern "C" bool
-dashboard_vcu_set_param(uint16_t param_id, float value)
-{
-	int32_t raw = (int32_t)(value * 32.0f);
-	if (s_can_tx_fd < 0) {
-		printf("VCU set param %u = %.1f (raw %d): no CAN - not sent\n",
-		    param_id, value, raw);
-		return false;
-	}
-	struct can_frame fr;
-	memset(&fr, 0, sizeof fr);
-	fr.can_id = 0x603; // SDO_TX_ID (standard 11-bit)
-	fr.can_dlc = 8;
-	uint16_t index = 0x2100 | (param_id >> 8);
-	fr.data[0] = 0x23; // SDO_CMD_WRITE (expedited, 4 bytes)
-	fr.data[1] = (uint8_t)(index & 0xFF);
-	fr.data[2] = (uint8_t)(index >> 8);
-	fr.data[3] = (uint8_t)(param_id & 0xFF);
-	fr.data[4] = (uint8_t)(raw & 0xFF);
-	fr.data[5] = (uint8_t)((raw >> 8) & 0xFF);
-	fr.data[6] = (uint8_t)((raw >> 16) & 0xFF);
-	fr.data[7] = (uint8_t)((raw >> 24) & 0xFF);
-	ssize_t n = write(s_can_tx_fd, &fr, sizeof fr);
-	bool ok = (n == (ssize_t)sizeof fr);
-	printf("VCU set param %u = %.1f (raw %d): %s\n", param_id, value, raw,
-	    ok ? "sent 0x603" : "TX FAIL");
-	for (int i = 0; ok && i < N_WATCH; i++)
-		if (s_watch[i].id == param_id)
-			s_watch[i].resync = true;
-	return ok;
-}
-
-// Send an SDO expedited-upload (read) request for `param_id` (TX 0x603,
-// cmd 0x40). The VCU replies on 0x583, decoded in the RX drain below.
-static bool
-vcu_send_sdo_read(uint16_t param_id)
-{
-	if (s_can_tx_fd < 0)
-		return false;
-	struct can_frame fr;
-	memset(&fr, 0, sizeof fr);
-	fr.can_id = 0x603;
-	fr.can_dlc = 8;
-	uint16_t index = 0x2100 | (param_id >> 8);
-	fr.data[0] = 0x40; // SDO_CMD_READ (initiate upload)
-	fr.data[1] = (uint8_t)(index & 0xFF);
-	fr.data[2] = (uint8_t)(index >> 8);
-	fr.data[3] = (uint8_t)(param_id & 0xFF);
-	return write(s_can_tx_fd, &fr, sizeof fr) == (ssize_t)sizeof fr;
-}
-
-// LVGL tick source: milliseconds from a monotonic clock.
+/* LVGL tick source: milliseconds from a monotonic clock. */
 static uint32_t
 millis_cb(void)
 {
 	struct timespec ts;
+
 	clock_gettime(CLOCK_MONOTONIC, &ts);
-	return (uint32_t)((uint64_t)ts.tv_sec * 1000ULL +
-	    (uint64_t)ts.tv_nsec / 1000000ULL);
+	return ((uint32_t)((uint64_t)ts.tv_sec * 1000ULL +
+	    (uint64_t)ts.tv_nsec / 1000000ULL));
+}
+
+/*
+ * The touchscreen's evdev node, found by input device name; a static
+ * "/dev/input/eventN", or NULL.
+ */
+static const char *
+find_touch_device(void)
+{
+	static char path[64];
+	DIR *d;
+	struct dirent *e;
+	FILE *f;
+	char namep[160], name[128];
+	bool hit;
+
+	if ((d = opendir("/sys/class/input")) == NULL)
+		return (NULL);
+	hit = false;
+	while (!hit && (e = readdir(d)) != NULL) {
+		if (strncmp(e->d_name, "event", 5) != 0)
+			continue;
+		snprintf(namep, sizeof(namep),
+		    "/sys/class/input/%.64s/device/name", e->d_name);
+		if ((f = fopen(namep, "r")) == NULL)
+			continue;
+		/* the Rockchip BSP names the GT911 "goodix-ts" */
+		if (fgets(name, sizeof(name), f) != NULL &&
+		    (strstr(name, "Goodix") || strstr(name, "goodix") ||
+			strstr(name, "Touch") || strstr(name, "touch"))) {
+			snprintf(path, sizeof(path), "/dev/input/%.48s",
+			    e->d_name);
+			hit = true;
+		}
+		fclose(f);
+	}
+	closedir(d);
+	return (hit ? path : NULL);
+}
+
+/* Non-blocking SocketCAN raw socket bound to iface; -1 if unavailable. */
+static int
+open_can_socket(const char *iface)
+{
+	struct ifreq ifr;
+	struct sockaddr_can addr;
+	int s;
+
+	if ((s = socket(PF_CAN, SOCK_RAW, CAN_RAW)) < 0)
+		return (-1);
+	memset(&ifr, 0, sizeof(ifr));
+	strncpy(ifr.ifr_name, iface, IFNAMSIZ - 1);
+	if (ioctl(s, SIOCGIFINDEX, &ifr) < 0) {
+		close(s);
+		return (-1);
+	}
+	memset(&addr, 0, sizeof(addr));
+	addr.can_family = AF_CAN;
+	addr.can_ifindex = ifr.ifr_ifindex;
+	if (bind(s, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+		close(s);
+		return (-1);
+	}
+	fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
+	return (s);
+}
+
+/* An SDO request frame to the Zombie: index 0x2100 | (id >> 8), sub id. */
+static void
+sdo_frame(struct can_frame *fr, uint8_t cmd, uint16_t param_id)
+{
+	uint16_t index;
+
+	memset(fr, 0, sizeof(*fr));
+	fr->can_id = SDO_TX_ID;
+	fr->can_dlc = 8;
+	index = 0x2100 | (param_id >> 8);
+	fr->data[0] = cmd;
+	fr->data[1] = (uint8_t)(index & 0xFF);
+	fr->data[2] = (uint8_t)(index >> 8);
+	fr->data[3] = (uint8_t)(param_id & 0xFF);
+}
+
+extern "C" void
+dashboard_trip_reset(void)
+{
+
+	odo_trip_reset();
+}
+
+/*
+ * UI hook: write a Zombie param (value in its units, sent x32) by
+ * expedited SDO download. Re-reads it ~200 ms later.
+ */
+extern "C" bool
+dashboard_vcu_set_param(uint16_t param_id, float value)
+{
+	struct can_frame fr;
+	int32_t raw;
+	bool ok;
+	int i;
+
+	raw = (int32_t)(value * 32.0f);
+	if (s_can_tx_fd < 0) {
+		printf("VCU set param %u = %.1f (raw %d): no CAN - not sent\n",
+		    param_id, value, raw);
+		return (false);
+	}
+	sdo_frame(&fr, SDO_WRITE, param_id);
+	fr.data[4] = (uint8_t)(raw & 0xFF);
+	fr.data[5] = (uint8_t)((raw >> 8) & 0xFF);
+	fr.data[6] = (uint8_t)((raw >> 16) & 0xFF);
+	fr.data[7] = (uint8_t)((raw >> 24) & 0xFF);
+	ok = write(s_can_tx_fd, &fr, sizeof(fr)) == (ssize_t)sizeof(fr);
+	printf("VCU set param %u = %.1f (raw %d): %s\n", param_id, value, raw,
+	    ok ? "sent 0x603" : "TX FAIL");
+	for (i = 0; ok && i < N_WATCH; i++)
+		if (s_watch[i].id == param_id)
+			s_watch[i].resync = true;
+	return (ok);
+}
+
+/* SDO read request; the Zombie answers on 0x583 (process_frame). */
+static bool
+vcu_send_sdo_read(uint16_t param_id)
+{
+	struct can_frame fr;
+
+	if (s_can_tx_fd < 0)
+		return (false);
+	sdo_frame(&fr, SDO_READ, param_id);
+	return (write(s_can_tx_fd, &fr, sizeof(fr)) == (ssize_t)sizeof(fr));
+}
+
+/* An SDO answer: pick off reads of the watched params. */
+static void
+sdo_reply(const struct can_frame *fr)
+{
+	uint16_t index, pid;
+	int32_t raw;
+	int i;
+
+	if (fr->data[0] != 0x43 && fr->data[0] != 0x4B)
+		return;
+	index = (uint16_t)(fr->data[1] | (fr->data[2] << 8));
+	pid = (uint16_t)(((index & 0xFF) << 8) | fr->data[3]);
+	raw = (int32_t)(fr->data[4] | (fr->data[5] << 8) | (fr->data[6] << 16) |
+	    (fr->data[7] << 24));
+	for (i = 0; i < N_WATCH; i++)
+		if (s_watch[i].id == pid) {
+			s_watch[i].done = true;
+			s_watch[i].ok_t0 = millis_cb();
+		}
+	if (pid == REGEN_PARAM)
+		dashboard_ui_set_regen_current(raw / 32.0f);
+	else if (pid == GEAR_PARAM)
+		g_dash.hl_mode = (int8_t)(raw / 32);
+	else if (pid == MOTACTIVE_PARAM)
+		g_dash.mg_mode = (int8_t)(raw / 32);
+}
+
+/* One frame from either bus: parser, SDO read-back, bus load. */
+static void
+process_frame(const struct can_frame *fr)
+{
+	uint32_t id;
+	int ov;
+
+	id = fr->can_id & CAN_EFF_MASK;
+	parse_can_frame(id, fr->data, millis_cb());
+	if (id == SDO_RX_ID)
+		sdo_reply(fr);
+	ov = (fr->can_id & CAN_EFF_FLAG) ? 67 : 47; /* frame overhead bits */
+	s_canload_bits += (uint64_t)((ov + 8 * fr->can_dlc) * 1.15f);
+}
+
+/* Drain a socket; stamp that bus's liveness. */
+static void
+drain(int fd, uint32_t *last_ms)
+{
+	struct can_frame fr;
+
+	while (read(fd, &fr, sizeof(fr)) == (ssize_t)sizeof(fr)) {
+		*last_ms = millis_cb();
+		process_frame(&fr);
+	}
+}
+
+/*
+ * Watched-param read-back. At most one SDO read per loop pass, so a
+ * re-arm of all three goes out ~30 ms apart, not as a burst.
+ */
+static void
+watch_poll(void)
+{
+	struct vcu_watch *w;
+	uint32_t now;
+	bool sent;
+	int i;
+
+	now = millis_cb();
+	sent = false;
+	for (i = 0; i < N_WATCH; i++) {
+		w = &s_watch[i];
+		if (w->resync) {
+			w->resync = false;
+			w->done = false;
+			w->req_t0 = now - 800;
+		}
+		if (w->done && now - w->ok_t0 >= VCU_RESYNC_MS)
+			w->done = false;
+		if (sent || w->done)
+			continue;
+		if (w->req_t0 == 0 || now - w->req_t0 >= 1000) {
+			vcu_send_sdo_read(w->id);
+			w->req_t0 = now;
+			sent = true;
+		}
+	}
+}
+
+static void
+watch_rearm(void)
+{
+	int i;
+
+	for (i = 0; i < N_WATCH; i++) {
+		s_watch[i].done = false;
+		s_watch[i].req_t0 = 0;
+	}
+}
+
+/*
+ * fbdev, not DRM: LVGL's DRM driver renders straight into the
+ * framebuffer and can't rotate; fbdev rotates in its flush. The panel is
+ * 720x1920 portrait and 270 is upright (90 is upside down);
+ * LV_ROTATE=0|90|180|270 overrides.
+ */
+static lv_display_t *
+display_open(const char *fb_dev)
+{
+	lv_display_t *disp;
+	lv_display_rotation_t r;
+	const char *renv;
+	int rot;
+
+	if ((disp = lv_linux_fbdev_create()) == NULL)
+		return (NULL);
+	lv_linux_fbdev_set_file(disp, fb_dev);
+	rot = (renv = getenv("LV_ROTATE")) != NULL ? atoi(renv) : 270;
+	r = rot == 90  ? LV_DISPLAY_ROTATION_90 :
+	    rot == 180 ? LV_DISPLAY_ROTATION_180 :
+	    rot == 270 ? LV_DISPLAY_ROTATION_270 :
+			 LV_DISPLAY_ROTATION_0;
+	lv_display_set_rotation(disp, r);
+	printf("rotation: %d\n", rot);
+	printf("fbdev display %s  logical %dx%d\n", fb_dev,
+	    (int)lv_display_get_horizontal_resolution(disp),
+	    (int)lv_display_get_vertical_resolution(disp));
+	return (disp);
+}
+
+static void
+touch_open(lv_display_t *disp, const char *touch_dev)
+{
+	lv_indev_t *touch;
+
+	if (touch_dev == NULL) {
+		printf(
+		    "touch: (none - pass event device as arg 2 to enable)\n");
+		return;
+	}
+	if ((touch = lv_evdev_create(LV_INDEV_TYPE_POINTER, touch_dev)) ==
+	    NULL) {
+		fprintf(stderr,
+		    "warning: lv_evdev_create(%s) failed - running without touch\n",
+		    touch_dev);
+		return;
+	}
+	lv_indev_set_display(touch, disp);
+	lv_evdev_set_swap_axes(touch, true);
+	lv_evdev_set_calibration(touch, 0, 0, 720, 1920);
+	printf("touch: %s\n", touch_dev);
 }
 
 int
 main(int argc, char **argv)
 {
-	const char *fb_dev = (argc > 1) ? argv[1] : "/dev/fb0";
-	const char *touch_dev = (argc > 2) ? argv[2] : NULL;
-	if (!touch_dev)
-		touch_dev = find_touch_device(); // auto-detect GT911
+	lv_display_t *disp;
+	vss_cal_t vcal;
+	dash_screen_t scr, prev_screen;
+	const char *fb_dev, *touch_dev, *can_iface, *trip_dir;
+	uint32_t now, can_retry_t0, canload_t0;
+	double vss;
+	float load;
+	int can_fd, can1_fd;
+	bool sim, use_can;
 
-	setvbuf(stdout, NULL, _IONBF, 0); // unbuffered so logs show over ssh
+	fb_dev = argc > 1 ? argv[1] : "/dev/fb0";
+	touch_dev = argc > 2 ? argv[2] : find_touch_device();
+
+	setvbuf(stdout, NULL, _IONBF, 0); /* logs show up live */
 	lv_init();
 	lv_tick_set_cb(millis_cb);
-
-	// --- display: fbdev ---
-	// We use fbdev (not DRM) because LVGL's DRM driver renders DIRECT into the
-	// framebuffer and cannot do software rotation, whereas the fbdev driver
-	// rotates in software in its flush. The panel is 720x1920 native; we rotate
-	// to 1920x720 landscape below.
-	lv_display_t *disp = lv_linux_fbdev_create();
-	if (!disp) {
+	if ((disp = display_open(fb_dev)) == NULL) {
 		fprintf(stderr, "lv_linux_fbdev_create failed\n");
-		return 1;
+		return (1);
 	}
-	lv_linux_fbdev_set_file(disp, fb_dev);
-
-	// Panel is 720x1920 portrait; the dashboard UI is 1920x720 landscape.
-	// 270 is the correct upright orientation for this panel (90 is upside down);
-	// override with LV_ROTATE=0|90|180|270.
-	int rot = 270;
-	const char *renv = getenv("LV_ROTATE");
-	if (renv)
-		rot = atoi(renv);
-	lv_display_rotation_t r = LV_DISPLAY_ROTATION_0;
-	if (rot == 90)
-		r = LV_DISPLAY_ROTATION_90;
-	else if (rot == 180)
-		r = LV_DISPLAY_ROTATION_180;
-	else if (rot == 270)
-		r = LV_DISPLAY_ROTATION_270;
-	lv_display_set_rotation(disp, r);
-	printf("rotation: %d\n", rot);
-
-	printf("fbdev display %s  logical %dx%d\n", fb_dev,
-	    (int)lv_display_get_horizontal_resolution(disp),
-	    (int)lv_display_get_vertical_resolution(disp));
-
-	// --- touch: evdev (Goodix GT911) ---
-	if (touch_dev) {
-		lv_indev_t *touch =
-		    lv_evdev_create(LV_INDEV_TYPE_POINTER, touch_dev);
-		if (touch) {
-			lv_indev_set_display(touch, disp);
-			lv_evdev_set_swap_axes(touch, true);
-			lv_evdev_set_calibration(touch, 0, 0, 720, 1920);
-			printf("touch: %s\n", touch_dev);
-		} else
-			fprintf(stderr,
-			    "warning: lv_evdev_create(%s) failed - running without touch\n",
-			    touch_dev);
-	} else {
-		printf(
-		    "touch: (none - pass event device as arg 2 to enable)\n");
-	}
-
-	// --- build the dashboard UI ---
+	touch_open(disp, touch_dev);
 	dashboard_ui_create(disp);
-
-	// --- HTTP control/status API (remote nav + live state) ---
 	http_api_start(8080);
 
-	// --- data source: real vehicle CAN (can0) if available, else simulated ---
-	const char *can_iface = getenv("CAN_IFACE");
-	if (!can_iface)
-		can_iface = "can0";
-	// SIM sine-wave data is for bench/animation testing ONLY - off by default so a real
-	// vehicle boot never shows fake numbers. Enable with DASH_SIM=1 for demos. SIM
-	// ignores CAN entirely (can0 exists on the CM3 even with no traffic); pin values
-	// with GET /api/sim.
-	const bool sim_enabled = (getenv("DASH_SIM") != NULL);
-	int can_fd = sim_enabled ? -1 : open_can_socket(can_iface);
-	bool use_can = (can_fd >= 0);
-	s_can_tx_fd =
-	    can_fd; // enable SDO param writes (regen slider) over the same socket
-	// Second bus (can1): RX-only / passive per the HAT CAN map (vehicle + charger).
-	// -1 until it exists (no HAT yet); retried below like can0 for the boot race.
-	int can1_fd = sim_enabled ? -1 : open_can_socket("can1");
+	/*
+	 * Data: CAN, or DASH_SIM=1 for a simulated drive (off by default so a
+	 * real boot never shows fake numbers). SIM ignores CAN (can0 exists on
+	 * the CM3 even with no traffic). can1 is passive (vehicle + charger).
+	 * Either may come up after we start (systemd boot race): retried ~1 Hz.
+	 */
+	can_iface = getenv("CAN_IFACE") != NULL ? getenv("CAN_IFACE") : "can0";
+	sim = getenv("DASH_SIM") != NULL;
+	can_fd = sim ? -1 : open_can_socket(can_iface);
+	can1_fd = sim ? -1 : open_can_socket("can1");
+	use_can = can_fd >= 0;
+	s_can_tx_fd = can_fd;
 	printf("data source: %s\n",
-	    use_can ?
-		can_iface :
-		(sim_enabled ? "SIM (sine-wave demo)" :
-			       "waiting for CAN (blank until can0 is up)"));
-	// If CAN isn't up yet (the interface is often brought up by systemd AFTER this
-	// process starts - a boot race), keep retrying ~1 Hz and switch over the instant
-	// it appears, instead of being stuck for the whole session.
-	uint32_t can_retry_t0 = millis_cb();
-	// Trip recorder: CSV per trip on the SD card (off if the dir is missing).
-	// The card is mounted ro (cm3/install-sd.sh); the recorder flips it rw
-	// only while a trip is open. TRIP_DIR overrides, without remounting.
-	{
-		const char *trip_dir = getenv("TRIP_DIR");
-		if (trip_dir)
-			trip_log_start(trip_dir, NULL);
-		else
-			trip_log_start("/mnt/sd/trips", "/mnt/sd");
-		odo_start();
-	}
-	// PolyBMS answers SDO on the same bus as the Zombie (truck CAN1).
-	if (!sim_enabled && bms_sdo_start(can_iface) != 0)
+	    use_can ? can_iface :
+		sim ? "SIM (simulated drive)" :
+		      "waiting for CAN (blank until can0 is up)");
+
+	/*
+	 * Trip recorder on the SD card (off if the dir is missing). The card
+	 * is mounted ro (cm3/install-sd.sh); the recorder flips it rw only
+	 * while writing. TRIP_DIR records elsewhere, without remounting.
+	 */
+	if ((trip_dir = getenv("TRIP_DIR")) != NULL)
+		trip_log_start(trip_dir, NULL);
+	else
+		trip_log_start("/mnt/sd/trips", "/mnt/sd");
+	odo_start();
+
+	/* PolyBMS answers SDO on the Zombie's bus (truck CAN1). */
+	if (!sim && bms_sdo_start(can_iface) != 0)
 		fprintf(stderr, "bms: SDO reader did not start\n");
 
-	// g_dash is defined + initialized in can_parser.cpp (dir_confirmed=INT8_MIN);
-	// do NOT memset it here. In CAN mode parse_can_frame() fills it from frames.
-	uint64_t canload_bits = 0; // CAN bus-load accumulator
-	uint32_t canload_t0 = millis_cb();
-	dash_screen_t prev_screen =
-	    DASH_SCREEN_HOME; // for STATUS-entry edge detect
-	// Process one frame from either bus: shared parser + SDO readback + bus-load.
-	auto process_frame = [&](const struct can_frame &fr) {
-		uint32_t id = fr.can_id & CAN_EFF_MASK;
-		parse_can_frame(id, fr.data, millis_cb());
-		if (id ==
-		    0x583) { // SDO reply: pick off reads of the watched params
-			uint8_t cmd = fr.data[0];
-			uint16_t index =
-			    (uint16_t)(fr.data[1] | (fr.data[2] << 8));
-			uint16_t pid =
-			    (uint16_t)(((index & 0xFF) << 8) | fr.data[3]);
-			int32_t raw = (int32_t)(fr.data[4] | (fr.data[5] << 8) |
-			    (fr.data[6] << 16) | (fr.data[7] << 24));
-			if (cmd == 0x43 || cmd == 0x4B) {
-				for (int i = 0; i < N_WATCH; i++) {
-					if (s_watch[i].id != pid)
-						continue;
-					s_watch[i].done = true;
-					s_watch[i].ok_t0 = millis_cb();
-				}
-				if (pid == REGEN_PARAM) {
-					dashboard_ui_set_regen_current(
-					    raw / 32.0f);
-				} else if (pid == GEAR_PARAM) {
-					g_dash.hl_mode = (int8_t)(raw / 32);
-				} else if (pid == MOTACTIVE_PARAM) {
-					g_dash.mg_mode = (int8_t)(raw / 32);
-				}
-			}
-		}
-		int ov = (fr.can_id & CAN_EFF_FLAG) ? 67 : 47;
-		canload_bits += (uint64_t)((ov + 8 * fr.can_dlc) * 1.15f);
-	};
-	// VSS speed sensor: interrupt-driven pulse counter on gpiochip3 line 27
-	// (pin18/GPIO3_D3). Overrides CAN speed when active. Calibrate pulses_per_mile
-	// in-vehicle later; default is the ~12 pulses/m estimate.
-	{
-		vss_cal_t vcal;
-		vss_default_cal(&vcal);
-		if (vss_start("gpiochip3", 27, &vcal) == 0)
-			printf("vss: started (gpiochip3 line 27)\n");
-		else
-			fprintf(stderr,
-			    "vss: start failed - speed will use CAN only\n");
-	}
+	/*
+	 * VSS: pulse counter on gpiochip3 line 27 (pin 18, GPIO3_D3);
+	 * overrides CAN speed while pulses come. Default calibration is the
+	 * ~12 pulses/m estimate.
+	 */
+	vss_default_cal(&vcal);
+	if (vss_start("gpiochip3", 27, &vcal) == 0)
+		printf("vss: started (gpiochip3 line 27)\n");
+	else
+		fprintf(stderr,
+		    "vss: start failed - speed will use CAN only\n");
 
+	can_retry_t0 = canload_t0 = millis_cb();
+	prev_screen = DASH_SCREEN_HOME;
 	for (;;) {
-		// Not on CAN yet (or can1 still down)? retry ~1 Hz; switch over as ifaces appear.
-		if (!sim_enabled && (!use_can || can1_fd < 0)) {
-			uint32_t now = millis_cb();
-			if (now - can_retry_t0 >= 1000) {
-				can_retry_t0 = now;
-				if (!use_can) {
-					can_fd = open_can_socket(can_iface);
-					if (can_fd >= 0) {
-						use_can = true;
-						s_can_tx_fd = can_fd;
-						printf(
-						    "data source: switched to %s\n",
-						    can_iface);
-					}
-				}
-				if (can1_fd < 0)
-					can1_fd = open_can_socket("can1");
+		now = millis_cb();
+		if (!sim && (!use_can || can1_fd < 0) &&
+		    now - can_retry_t0 >= 1000) {
+			can_retry_t0 = now;
+			if (!use_can &&
+			    (can_fd = open_can_socket(can_iface)) >= 0) {
+				use_can = true;
+				s_can_tx_fd = can_fd;
+				printf("data source: switched to %s\n",
+				    can_iface);
 			}
+			if (can1_fd < 0)
+				can1_fd = open_can_socket("can1");
 		}
 		if (use_can) {
-			// drain both buses -> shared parser; stamp per-bus liveness by interface
-			struct can_frame fr;
-			while (read(can_fd, &fr, sizeof fr) ==
-			    (ssize_t)sizeof fr) {
-				g_dash.last_ms_can0 = millis_cb();
-				process_frame(fr);
-			}
+			drain(can_fd, &g_dash.last_ms_can0);
 			if (can1_fd >= 0)
-				while (read(can1_fd, &fr, sizeof fr) ==
-				    (ssize_t)sizeof fr) {
-					g_dash.last_ms_can1 = millis_cb();
-					process_frame(fr);
-				}
-		} else if (sim_enabled) {
+				drain(can1_fd, &g_dash.last_ms_can1);
+		} else if (sim)
 			sim_step(millis_cb());
-		}
 		trip_log_poll(millis_cb());
 		odo_poll(millis_cb());
 
-		// VSS overrides CAN speed when the sensor is active (pulses present)
-		if (!sim_enabled) {
-			double vss = vss_speed_mph();
-			if (vss > 0.0)
-				g_dash.speed = (float)vss;
+		if (!sim && (vss = vss_speed_mph()) > 0.0)
+			g_dash.speed = (float)vss;
+
+		/* bus load %, ~1 Hz */
+		now = millis_cb();
+		if (now - canload_t0 >= 1000) {
+			load = (float)s_canload_bits /
+			    (CAN_BITRATE * ((now - canload_t0) / 1000.0f)) *
+			    100.0f;
+			g_dash.can_load_pct = fminf(load, 100.0f);
+			s_canload_bits = 0;
+			canload_t0 = now;
 		}
 
-		// CAN bus load %, refreshed ~1 Hz (500 kbps bus)
-		uint32_t cl_now = millis_cb();
-		if (cl_now - canload_t0 >= 1000) {
-			float secs = (cl_now - canload_t0) / 1000.0f;
-			float load =
-			    (float)canload_bits / (500000.0f * secs) * 100.0f;
-			g_dash.can_load_pct = load > 100.0f ? 100.0f : load;
-			canload_bits = 0;
-			canload_t0 = cl_now;
-		}
-
-		// Re-read everything each time the VCU screen is opened.
-		dash_screen_t scr = dashboard_ui_get_screen();
+		/* re-read the watched params each time the VCU screen opens */
+		scr = dashboard_ui_get_screen();
 		if (scr == DASH_SCREEN_VCU && prev_screen != DASH_SCREEN_VCU)
-			for (int i = 0; i < N_WATCH; i++) {
-				s_watch[i].done = false;
-				s_watch[i].req_t0 = 0;
-			}
+			watch_rearm();
 		prev_screen = scr;
+		if (use_can)
+			watch_poll();
 
-		// Watched-param read-back (see s_watch). At most one SDO read per loop
-		// pass, so a re-arm of all three goes out ~30 ms apart, not as a burst.
-		if (use_can) {
-			uint32_t now = millis_cb();
-			bool sent = false;
-			for (int i = 0; i < N_WATCH; i++) {
-				struct vcu_watch *w = &s_watch[i];
-				if (w->resync) {
-					w->resync = false;
-					w->done = false;
-					w->req_t0 = now - 800;
-				}
-				if (w->done && now - w->ok_t0 >= VCU_RESYNC_MS)
-					w->done = false;
-				if (sent || w->done)
-					continue;
-				if (w->req_t0 == 0 || now - w->req_t0 >= 1000) {
-					vcu_send_sdo_read(w->id);
-					w->req_t0 = now;
-					sent = true;
-				}
-			}
-		}
-
-		// let a touched gear button override immediately (UI feedback)
-		int8_t req = gear_shifter_current();
-		if (req >= 0)
-			g_dash.gear = (uint8_t)req;
-
-		// PolyBMS over SDO (read only while the BMS screen is showing)
+		/* PolyBMS over SDO, only while the BMS screen shows */
 		bms_sdo_poll(millis_cb(), scr == DASH_SCREEN_BMS);
 
 		dashboard_ui_update(&g_dash);
 		lv_timer_handler();
-		usleep(30 * 1000); // ~33 fps
+		usleep(LOOP_US);
 	}
-	return 0;
+	return (0);
 }
