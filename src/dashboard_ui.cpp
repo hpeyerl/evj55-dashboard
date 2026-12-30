@@ -178,7 +178,6 @@ dashboard_ui_update(const DashData *d)
 #ifdef BMS_SCREEN
 	ui_bms_update(); /* likewise */
 #endif
-	lv_obj_invalidate(lv_screen_active());
 }
 
 /* Queue a screen switch; LVGL is not thread-safe, so the update loads it. */
