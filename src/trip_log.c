@@ -265,6 +265,30 @@ remount(bool rw)
 		    rw ? "rw" : "ro", strerror(errno));
 }
 
+/*
+ * want ("trip-...csv") in out, or "trip-...-2.csv", "-3" and so on if
+ * that exists: before the clock is set every boot starts at the same
+ * time, so names can repeat and must never overwrite.
+ */
+static void
+unique_name(const char *want, char *out, size_t len)
+{
+	struct stat st;
+	char path[512];
+	size_t n;
+	int k;
+
+	snprintf(out, len, "%.63s", want);
+	n = strlen(want);
+	for (k = 2; k < 1000; k++) {
+		snprintf(path, sizeof(path), "%s/%s", s_dir, out);
+		if (stat(path, &st) != 0)
+			return;
+		snprintf(out, len, "%.*s-%d.csv", (int)(n > 4 ? n - 4 : n),
+		    want, k);
+	}
+}
+
 static FILE *
 open_file(const char *name, const char *mode, const char *hdr)
 {
@@ -409,7 +433,7 @@ writer(void *arg)
 				close_file(fe);
 			remount(true);
 			w_idle_name[0] = '\0';
-			snprintf(name, sizeof(name), "%.63s", e.text);
+			unique_name(e.text, name, sizeof(name));
 			n = strlen(name);
 			snprintf(ename, sizeof(ename), "%.*s-events.csv",
 			    (int)(n > 4 ? n - 4 : n), name);
