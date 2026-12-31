@@ -1,9 +1,0 @@
-[Unit]
-Description=Set the system clock from the RTC
-Before=dashboard.service systemd-timesyncd.service time-sync.target
-Wants=time-sync.target
-[Service]
-Type=oneshot
-ExecStart=/usr/local/sbin/rtc-to-system.sh
-[Install]
-WantedBy=multi-user.target

@@ -118,7 +118,8 @@
         - { path: /etc/systemd/system/wifi-watchdog.service, mode: "0644" }
         - { path: /etc/systemd/system/wifi-watchdog.timer,   mode: "0644" }
 
-    # ---- RTC: clock from the RTC at boot, NTP time back to it (also baked) ----
+    # ---- RTC: NTP time back to it once per boot (the kernel sets the clock
+    #      from the RTC at probe, CONFIG_RTC_HCTOSYS) (also baked) ----
     - name: install the RTC scripts and units
       become: yes
       ansible.builtin.copy:
@@ -129,9 +130,7 @@
         group: root
         mode: "{{ item.mode }}"
       loop:
-        - { path: /usr/local/sbin/rtc-to-system.sh,          mode: "0755" }
         - { path: /usr/local/sbin/rtc-from-ntp.sh,           mode: "0755" }
-        - { path: /etc/systemd/system/rtc-to-system.service, mode: "0644" }
         - { path: /etc/systemd/system/rtc-from-ntp.service,  mode: "0644" }
 
     # ---- systemd state (the "non-file" steps the target/ overlay can't carry) ----
@@ -186,7 +185,6 @@
         name: "{{ item }}"
         enabled: yes
       loop:
-        - rtc-to-system.service
         - rtc-from-ntp.service
 
     - name: install + enable the truck Wi-Fi network (starts on the reboot)
