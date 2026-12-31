@@ -372,7 +372,11 @@ handle(int c, const char *path)
 static void *
 server_thread(void *arg)
 {
-	struct timeval rcv_to = {2, 0}; /* an idle client can't block us */
+	/*
+	 * One thread serves everyone: a client that stops sending or reading
+	 * must not block it, so both directions time out.
+	 */
+	struct timeval rcv_to = {2, 0}, snd_to = {5, 0};
 	struct sockaddr_in a;
 	char buf[1024], method[8], path[512];
 	ssize_t n;
@@ -400,6 +404,7 @@ server_thread(void *arg)
 		if ((c = accept(s, NULL, NULL)) < 0)
 			continue;
 		setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &rcv_to, sizeof(rcv_to));
+		setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &snd_to, sizeof(snd_to));
 		if ((n = read(c, buf, sizeof(buf) - 1)) > 0) {
 			buf[n] = '\0';
 			method[0] = path[0] = '\0';
