@@ -24,6 +24,8 @@ rsync -a --rsync-path="sudo rsync" cm3/target/ ev-dashboard.local:/
 | `etc/NetworkManager/dnsmasq-shared.d/truck-ecus.conf` | fixed addresses for the ECUs |
 | `usr/local/sbin/wifi-watchdog.sh` | reconnect wifi if wlan0 is down; reload brcmfmac if it vanished |
 | `etc/systemd/system/wifi-watchdog.{service,timer}` | run the watchdog 30 s after boot, then every 60 s |
+| `usr/local/sbin/rtc-to-system.sh`, `etc/systemd/system/rtc-to-system.service` | boot: system clock from the RTC (forward only), before the dashboard |
+| `usr/local/sbin/rtc-from-ntp.sh`, `etc/systemd/system/rtc-from-ntp.service` | once NTP syncs, write the time to the RTC (once per boot) |
 | `lib/systemd/system-sleep/brcmfmac-str` | STR: rmmod/modprobe wifi (SDIO resume bug) |
 | `lib/systemd/system-sleep/panel-backlight-str` | STR: backlight off asleep, relight on resume |
 | `home/hpeyerl/cm3-dtbo/rebuild-dtb.sh` | stack the DT overlays into the base DTB |

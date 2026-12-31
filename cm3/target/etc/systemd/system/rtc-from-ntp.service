@@ -1,0 +1,8 @@
+[Unit]
+Description=Write NTP time to the RTC, once per boot
+After=systemd-timesyncd.service
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/rtc-from-ntp.sh
+[Install]
+WantedBy=multi-user.target
