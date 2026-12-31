@@ -121,14 +121,16 @@
 	 * minimal. If it binds (0x5d -> UU) but reports no touches, add irq-gpios/interrupts.
 	 */
 	gt911@5d {
-		/* Rockchip BSP "Goodix-TS" (gt9xx) driver — needs max-x/max-y/tp-size (it
-		   errors "no max-x defined" without them). tp-size=9271 = our GT9271.
-		   max-x/max-y = panel-native 720x1920 (portrait; UI is rotated 270 in fbdev).
-		   No touch-gpio/reset-gpio: the CM4IO DISP1 connector's touch INT/reset are
-		   MCU-mediated (reset released by ws-panel-power) — the shipped CM3 touch
-		   overlays likewise specify none. If the driver hard-needs touch-gpio, that's
-		   the next thing to solve. */
-		compatible = "goodix,gt9xx";
+		/*
+		 * The patched mainline goodix module binds this, not the BSP's
+		 * built-in gt9xx (cm3/touch-fix). waveshare,panel-mcu-reset: the
+		 * driver resets the GT911 through the panel MCU at probe. No
+		 * reset / irq gpios: the DISP1 touch INT and reset are
+		 * MCU-mediated, so the driver polls. max-x / max-y = panel-native
+		 * 720x1920 (portrait; the UI is rotated 270 in fbdev).
+		 */
+		waveshare,panel-mcu-reset;
+		compatible = "goodix,gt911";
 		reg = <0x5d>;
 		max-x = <720>;
 		max-y = <1920>;
