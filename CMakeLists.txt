@@ -52,8 +52,6 @@ add_executable(dashboard
   ${REPO}/src/can_parser.cpp
   ${REPO}/src/bms_data.c
   ${REPO}/include/cJSON.c
-  ${REPO}/src/lv_font_montserrat_72.c
-  ${REPO}/src/lv_font_montserrat_110.c
   ${REPO}/src/lv_font_montserrat_150.c
 )
 
