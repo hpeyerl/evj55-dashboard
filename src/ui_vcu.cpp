@@ -10,6 +10,7 @@
 #include "dashboard_ui_priv.h"
 #include "units.h"
 #include "lvgl.h"
+#include "esp_timer.h"
 #include <stdio.h>
 #include <math.h>
 
@@ -325,59 +326,82 @@ ui_vcu_screen(void)
 	return (s_scr_vcu);
 }
 
-static void
-set_val(int i, const char *fmt, double v)
+#define SRC_STALE_MS 3000 /* a card's source quiet this long: "--" */
+
+static bool
+src_fresh(uint32_t last, uint32_t now)
 {
+
+	return (last != 0 && now - last < SRC_STALE_MS);
+}
+
+/*
+ * One card: the value, or a grey "--" when its source is quiet (`ok`
+ * false). The color is only set when it changes.
+ */
+static void
+set_val(int i, bool ok, const char *fmt, double v)
+{
+	static signed char shown[ST_N]; /* 0 unset, 1 live, -1 stale */
 	char b[24];
 
+	if (shown[i] != (ok ? 1 : -1)) {
+		lv_obj_set_style_text_color(s_st_val[i],
+		    ok ? CLR_TEXT_BRIGHT : CLR_TEXT_DIM, 0);
+		shown[i] = ok ? 1 : -1;
+	}
+	if (!ok) {
+		set_label(s_st_val[i], "--");
+		return;
+	}
 	snprintf(b, sizeof(b), fmt, v);
 	set_label(s_st_val[i], b);
 }
 
+/*
+ * Sources: SoC 0x355; pack V / A, battery temp 0x356 (PolyBMS); power
+ * 0x510 or 0x356; motor / inverter / shunt temps 0x513 (motor and
+ * inverter also blank while the Zombie is Off: GS450H); 12 V 0x511 or
+ * 0x210; gear the shifter (0x312).
+ */
 void
 ui_vcu_update(const DashData *d)
 {
 	static const char *gnm[] = {"P", "R", "N", "D"};
-	static int last_off = -1;
-	lv_color_t c;
-	int off;
+	uint32_t now;
+	bool bms, t513, run;
 
 	if (s_st_val[0] == NULL) /* not built yet */
 		return;
-	set_val(ST_SOC, "%.0f %%", d->soc_pct);
-	set_val(ST_SPEED, "%.0f " UNITS_SPEED_LABEL,
-	    SPEED_TO_DISPLAY(d->speed));
-	set_val(ST_POWER, "%.0f kW", d->power_kw);
-	set_val(ST_PACKV, "%.0f V", d->pack_volts);
-	set_val(ST_PACKA, "%.0f A", d->pack_amps);
-	if (d->range_dist < 0.0f)
-		set_label(s_st_val[ST_RANGE], "--");
-	else
-		set_val(ST_RANGE, "%.0f " UNITS_DIST_LABEL,
-		    DIST_TO_DISPLAY(d->range_dist));
+	now = (uint32_t)(esp_timer_get_time() / 1000);
+	bms = src_fresh(d->last_ms_0x356, now);
+	t513 = src_fresh(d->last_ms_0x125, now);
+	run = t513 && d->vcu_opmode != 0;
 
-	/* inverter-sourced (GS450H): grey "--" while the Zombie is Off */
-	off = d->vcu_opmode == 0;
-	if (off != last_off) {
-		c = off ? CLR_TEXT_DIM : CLR_TEXT_BRIGHT;
-		lv_obj_set_style_text_color(s_st_val[ST_MOTOR], c, 0);
-		lv_obj_set_style_text_color(s_st_val[ST_INV], c, 0);
-		last_off = off;
-	}
-	if (off) {
-		set_label(s_st_val[ST_MOTOR], "--");
-		set_label(s_st_val[ST_INV], "--");
-	} else {
-		set_val(ST_MOTOR, "%.0f C", d->motor_temp_c);
-		set_val(ST_INV, "%.0f C", d->inverter_temp_c);
-	}
-	set_val(ST_BATT, "%.0f C", d->batt_temp_c);
-	set_val(ST_SHUNT, "%.0f C", d->aux_temp_c);
-	set_val(ST_AUX, "%.1f V", d->aux_volts);
-	set_label(s_st_val[ST_GEAR], d->gear < 4 ? gnm[d->gear] : "-");
-	set_val(ST_ODO, "%.0f " UNITS_DIST_LABEL,
+	set_val(ST_SOC, src_fresh(d->last_ms_0x355, now), "%.0f %%",
+	    d->soc_pct);
+	set_val(ST_SPEED, true, "%.0f " UNITS_SPEED_LABEL,
+	    SPEED_TO_DISPLAY(d->speed));
+	set_val(ST_POWER, src_fresh(d->last_ms_0x510, now) || bms, "%.0f kW",
+	    d->power_kw);
+	set_val(ST_PACKV, bms, "%.0f V", d->pack_volts);
+	set_val(ST_PACKA, bms, "%.0f A", d->pack_amps);
+	set_val(ST_RANGE, d->range_dist >= 0.0f, "%.0f " UNITS_DIST_LABEL,
+	    DIST_TO_DISPLAY(d->range_dist));
+	set_val(ST_MOTOR, run, "%.0f C", d->motor_temp_c);
+	set_val(ST_INV, run, "%.0f C", d->inverter_temp_c);
+	set_val(ST_BATT, bms, "%.0f C", d->batt_temp_c);
+	set_val(ST_SHUNT, t513, "%.0f C", d->aux_temp_c);
+	set_val(ST_AUX,
+	    src_fresh(d->last_ms_0x511, now) ||
+		src_fresh(d->last_ms_0x210, now),
+	    "%.1f V", d->aux_volts);
+	set_label(s_st_val[ST_GEAR],
+	    (src_fresh(d->last_ms_0x312, now) && d->gear < 4) ? gnm[d->gear] :
+								"--");
+	set_val(ST_ODO, true, "%.0f " UNITS_DIST_LABEL,
 	    DIST_TO_DISPLAY(d->odo_total_miles));
-	set_val(ST_TRIP, "%.1f " UNITS_DIST_LABEL,
+	set_val(ST_TRIP, true, "%.1f " UNITS_DIST_LABEL,
 	    DIST_TO_DISPLAY(d->trip_miles));
-	set_val(ST_CANLOAD, "%.0f %%", d->can_load_pct);
+	set_val(ST_CANLOAD, true, "%.0f %%", d->can_load_pct);
 }

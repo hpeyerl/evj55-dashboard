@@ -112,7 +112,9 @@ sim_step(uint32_t now)
 	g_dash.last_ms_dcdc = now;
 	g_dash.last_ms_0x511 = g_dash.last_ms_0x125 = g_dash.last_ms_0x514 =
 	    now;
-	g_dash.last_ms_0x355 = g_dash.last_ms_0x373 = now;
+	g_dash.last_ms_0x355 = g_dash.last_ms_0x373 = g_dash.last_ms_0x356 = now;
+	g_dash.last_ms_0x312 = now;
+	g_dash.last_ms_any = now;	/* "CAN is alive" for the readout dimming */
 	/* Run (temps not greyed) unless /api/sim pins it, e.g. 0 to end a trip */
 	g_dash.vcu_opmode = http_sim_opmode >= 0 ? (uint8_t)http_sim_opmode : 1;
 	g_dash.last_ms_0x510 = now; /* the trip recorder keys on 0x510 */

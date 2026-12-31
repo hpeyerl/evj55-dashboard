@@ -6,9 +6,7 @@ General style rules extracted to CLAUDE.md; the sweeps below apply them to exist
 ## Correctness / design
 - [x] **`src/bms_http.c:29` - drop the default hostname.** Obsolete: bms_http.c is gone (BMS data comes over CAN SDO, bms_sdo.c). Require the env var to be set;
   if it is not, error out. Alternative: move it into `secrets.h`. No baked-in default.
-- [ ] **Stale-value handling on long CAN failure.** Partly done: home dims speed / SoC / kW / arcs 3 s after the last frame; the 12 V amps gauge shows "--" when the DC-DC is silent; the trip recorder blanks stale sources. Still open: the other left gauges and the VCU screen hold the last value. The glitch gates don't account for a
-  LONG period of CAN failure - a reading will display forever as a stale value. Add a
-  staleness timeout that blanks or flags the value as stale after N seconds without an update.
+- [x] **Stale-value handling on long CAN failure.** Done: every gauge, VCU card and the SoC / kW readouts show a grey "--" once their own source frame is quiet 3 s; speed / SoC / kW / arcs also dim when no CAN frame at all (including before the first); the trip recorder blanks stale columns.
 
 ## Structure
 - [x] **`src/dashboard_ui.cpp` is too large - split it up.** Done: dashboard_ui.cpp (nav), ui_home, ui_vcu, ui_widgets. Likely per-screen (one file per

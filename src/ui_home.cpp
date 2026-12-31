@@ -40,7 +40,8 @@ LV_FONT_DECLARE(lv_font_montserrat_150)
 #define PWR_TICKS 100
 #define PWR_HALF (PWR_TICKS / 2) /* the power arc's zero tick */
 #define GEAR_ACK_MS 200
-#define CAN_DIM_MS 3000 /* no frame this long: dim the readouts */
+#define CAN_DIM_MS 3000	  /* no frame this long: dim the readouts */
+#define SRC_STALE_MS 3000 /* a gauge's source quiet this long: "--" */
 
 static Meter s_inv_meter;
 static Meter s_mot_meter;
@@ -83,6 +84,14 @@ now_ms(void)
 {
 
 	return ((uint32_t)(esp_timer_get_time() / 1000));
+}
+
+/* true if a frame stamped `last` came within SRC_STALE_MS. */
+static bool
+src_fresh(uint32_t last, uint32_t now)
+{
+
+	return (last != 0 && now - last < SRC_STALE_MS);
 }
 
 /* A container covering (x, y, w, h): transparent, no border, no scroll. */
@@ -421,7 +430,8 @@ home_stale_dim(const DashData *d)
 	lv_opa_t o;
 	bool stale;
 
-	stale = d->last_ms_any != 0 && now_ms() - d->last_ms_any > CAN_DIM_MS;
+	/* never heard anything counts too */
+	stale = d->last_ms_any == 0 || now_ms() - d->last_ms_any > CAN_DIM_MS;
 	if ((int)stale == prev)
 		return;
 	o = stale ? LV_OPA_40 : LV_OPA_COVER;
@@ -460,63 +470,91 @@ meter_temp(Meter *m, float v, float vmin, float vmax, float warn, float crit,
 	    last);
 }
 
+/* A meter whose source has gone quiet: needle down, grey "--". */
+static void
+meter_blank(Meter *m, lv_color_t *last)
+{
+
+	update_needle(m, 0.0f);
+	set_label(m->lbl_val, "--");
+	set_color(m->lbl_val, CLR_TEXT_DIM, last);
+}
+
+/*
+ * Each gauge shows "--" once its source has been quiet SRC_STALE_MS:
+ * temps 0x513, pack V / A and battery temp 0x356 (PolyBMS), 12 V 0x511
+ * or 0x210, 12 V amps the DC-DC. Inverter / motor temps also while the
+ * Zombie is Off (GS450H: only meaningful running).
+ */
 static void
 home_gauges_update(const DashData *d)
 {
 	static lv_color_t lc_inv, lc_mot, lc_bat, lc_pv, lc_pa, lc_aux, lc_dc;
 	char buf[16];
 	lv_color_t c;
-	bool off;
+	uint32_t now;
+	bool inv, bms, aux;
 
-	off = d->vcu_opmode == 0;
+	now = now_ms();
+	inv = src_fresh(d->last_ms_0x125, now) && d->vcu_opmode != 0;
+	bms = src_fresh(d->last_ms_0x356, now);
+	aux = src_fresh(d->last_ms_0x511, now) ||
+	    src_fresh(d->last_ms_0x210, now);
+
 	meter_temp(&s_inv_meter, d->inverter_temp_c, 0, 150, WARN_INV_TEMP_C,
-	    CRIT_INV_TEMP_C, &lc_inv, off);
+	    CRIT_INV_TEMP_C, &lc_inv, !inv);
 	meter_temp(&s_mot_meter, d->motor_temp_c, 0, 150, WARN_MOTOR_TEMP_C,
-	    CRIT_MOTOR_TEMP_C, &lc_mot, off);
+	    CRIT_MOTOR_TEMP_C, &lc_mot, !inv);
 	meter_temp(&s_bat_meter, d->batt_temp_c, 0, 60, WARN_BATT_TEMP_C,
-	    CRIT_BATT_TEMP_C, &lc_bat, false);
+	    CRIT_BATT_TEMP_C, &lc_bat, !bms);
 
 	/* pack V, 290-450 V */
-	update_needle(&s_pv_meter, (d->pack_volts - 290.0f) / 160.0f);
-	snprintf(buf, sizeof(buf), "%.0f V", d->pack_volts);
-	set_label(s_pv_meter.lbl_val, buf);
-	c = d->pack_volts < 300.0f  ? CLR_RED :
-	    d->pack_volts < 341.0f  ? CLR_ORANGE :
-	    d->pack_volts <= 430.0f ? CLR_GREEN :
-				      CLR_RED;
-	set_color(s_pv_meter.lbl_val, c, &lc_pv);
+	if (bms) {
+		update_needle(&s_pv_meter, (d->pack_volts - 290.0f) / 160.0f);
+		snprintf(buf, sizeof(buf), "%.0f V", d->pack_volts);
+		set_label(s_pv_meter.lbl_val, buf);
+		c = d->pack_volts < 300.0f  ? CLR_RED :
+		    d->pack_volts < 341.0f  ? CLR_ORANGE :
+		    d->pack_volts <= 430.0f ? CLR_GREEN :
+					      CLR_RED;
+		set_color(s_pv_meter.lbl_val, c, &lc_pv);
+	} else
+		meter_blank(&s_pv_meter, &lc_pv);
 
 	/* pack A, -500..+500 A, zero in the middle */
-	update_needle(&s_pa_meter, (d->pack_amps + 500.0f) / 1000.0f);
-	snprintf(buf, sizeof(buf), "%.0f A", d->pack_amps);
-	set_label(s_pa_meter.lbl_val, buf);
-	set_color(s_pa_meter.lbl_val, d->pack_amps < 0 ? CLR_GREEN : CLR_ORANGE,
-	    &lc_pa);
+	if (bms) {
+		update_needle(&s_pa_meter, (d->pack_amps + 500.0f) / 1000.0f);
+		snprintf(buf, sizeof(buf), "%.0f A", d->pack_amps);
+		set_label(s_pa_meter.lbl_val, buf);
+		set_color(s_pa_meter.lbl_val,
+		    d->pack_amps < 0 ? CLR_GREEN : CLR_ORANGE, &lc_pa);
+	} else
+		meter_blank(&s_pa_meter, &lc_pa);
 
 	/* 12 V, 10-16 V */
-	update_needle(&s_aux_meter, (d->aux_volts - 10.0f) / 6.0f);
-	snprintf(buf, sizeof(buf), "%.1f V", d->aux_volts);
-	set_label(s_aux_meter.lbl_val, buf);
-	c = d->aux_volts < 11.8f  ? CLR_RED :
-	    d->aux_volts < 12.4f  ? CLR_ORANGE :
-	    d->aux_volts <= 14.8f ? CLR_GREEN :
-				    CLR_RED;
-	set_color(s_aux_meter.lbl_val, c, &lc_aux);
+	if (aux) {
+		update_needle(&s_aux_meter, (d->aux_volts - 10.0f) / 6.0f);
+		snprintf(buf, sizeof(buf), "%.1f V", d->aux_volts);
+		set_label(s_aux_meter.lbl_val, buf);
+		c = d->aux_volts < 11.8f  ? CLR_RED :
+		    d->aux_volts < 12.4f  ? CLR_ORANGE :
+		    d->aux_volts <= 14.8f ? CLR_GREEN :
+					    CLR_RED;
+		set_color(s_aux_meter.lbl_val, c, &lc_aux);
+	} else
+		meter_blank(&s_aux_meter, &lc_aux);
 
-	/* 12 V amps (DC-DC output), 0-120 A; "--" when not heard */
-	if (d->last_ms_dcdc != 0 && now_ms() - d->last_ms_dcdc < 2000) {
+	/* 12 V amps (DC-DC output), 0-120 A */
+	if (src_fresh(d->last_ms_dcdc, now)) {
 		update_needle(&s_dcdc_meter, d->dcdc_amps / 120.0f);
 		snprintf(buf, sizeof(buf), "%.0f A", d->dcdc_amps);
+		set_label(s_dcdc_meter.lbl_val, buf);
 		c = d->dcdc_amps >= 105.0f ? CLR_RED :
 		    d->dcdc_amps >= 90.0f  ? CLR_AMBER :
 					     CLR_GREEN;
-	} else {
-		update_needle(&s_dcdc_meter, 0.0f);
-		snprintf(buf, sizeof(buf), "--");
-		c = CLR_TEXT_DIM;
-	}
-	set_label(s_dcdc_meter.lbl_val, buf);
-	set_color(s_dcdc_meter.lbl_val, c, &lc_dc);
+		set_color(s_dcdc_meter.lbl_val, c, &lc_dc);
+	} else
+		meter_blank(&s_dcdc_meter, &lc_dc);
 }
 
 /*
@@ -532,15 +570,23 @@ home_soc_update(const DashData *d)
 	int lit;
 	bool low;
 
-	f = fminf(fmaxf(d->soc_pct / 100.0f, 0.0f), 1.0f);
-	lit = (int)lroundf(f * SOC_TICKS);
-	low = f < 0.21f;
-	ui_comb_set(s_soc_comb, 0, lit, 0, low ? 0 : SOC_TICKS - 1,
-	    low ? CLR_RED : lv_color_hex(0x1D4ED8),
-	    low ? CLR_RED : lv_color_hex(0xEAF2FF), lit > 0 ? lit - 1 : -1);
-	set_color(s_lbl_soc_pct, low ? CLR_RED : CLR_WHITE, &lc_soc);
-	snprintf(buf, sizeof(buf), "%d%%", (int)d->soc_pct);
-	set_label(s_lbl_soc_pct, buf);
+	if (!src_fresh(d->last_ms_0x355, now_ms())) { /* no SoC: track only */
+		ui_comb_set(s_soc_comb, 0, 0, 0, SOC_TICKS - 1, CLR_RED,
+		    CLR_RED, -1);
+		set_color(s_lbl_soc_pct, CLR_WHITE, &lc_soc);
+		set_label(s_lbl_soc_pct, "--");
+	} else {
+		f = fminf(fmaxf(d->soc_pct / 100.0f, 0.0f), 1.0f);
+		lit = (int)lroundf(f * SOC_TICKS);
+		low = f < 0.21f;
+		ui_comb_set(s_soc_comb, 0, lit, 0, low ? 0 : SOC_TICKS - 1,
+		    low ? CLR_RED : lv_color_hex(0x1D4ED8),
+		    low ? CLR_RED : lv_color_hex(0xEAF2FF),
+		    lit > 0 ? lit - 1 : -1);
+		set_color(s_lbl_soc_pct, low ? CLR_RED : CLR_WHITE, &lc_soc);
+		snprintf(buf, sizeof(buf), "%d%%", (int)d->soc_pct);
+		set_label(s_lbl_soc_pct, buf);
+	}
 
 	if (d->range_dist < 0.0f)
 		snprintf(buf, sizeof(buf), "-- %s", UNITS_DIST_LABEL);
@@ -663,9 +709,19 @@ home_power_update(const DashData *d)
 {
 	static lv_color_t lc_pwr;
 	char buf[16];
+	uint32_t now;
 	float kw;
 	int k;
 
+	now = now_ms();
+	if (!src_fresh(d->last_ms_0x510, now) &&
+	    !src_fresh(d->last_ms_0x356, now)) { /* no power source */
+		ui_comb_set(s_pwr_comb, PWR_HALF, PWR_HALF, PWR_HALF,
+		    PWR_HALF - 1, lv_color_hex(0xC2410C),
+		    lv_color_hex(0xFFE2C2), -1);
+		set_label(s_lbl_pwr_val, "--");
+		return;
+	}
 	kw = d->power_kw;
 	k = (int)lroundf(fminf(fabsf(kw) / PWR_FULL, 1.0f) * PWR_HALF);
 	if (kw >= 0.0f) /* drive: dark to pale orange, upward */
