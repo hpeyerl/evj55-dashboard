@@ -198,8 +198,12 @@ home_soc_arc(lv_obj_t *scr)
 
 	s_soc_comb = ui_comb_create(s_arc_combs, cx, cy, ARC_R, ARC_W,
 	    ARC_START, ARC_END, SOC_TICKS, 10);
-	/* inside the bottom of the arc, clear of the needle tip's sweep */
-	s_lbl_soc_pct = make_readout(scr, "SoC", cx - 20, cy + 160);
+	/*
+	 * Inside the bottom of the arc, as close to it as the needle allows:
+	 * its inner tip (~250 px from the arc center) clears the label at
+	 * every SoC; much closer and it crosses it around 10-15%.
+	 */
+	s_lbl_soc_pct = make_readout(scr, "SoC", cx - 60, cy + 160);
 }
 
 /* Speed, ODO / TRIP / RANGE and the cruise indicator. */
@@ -251,7 +255,7 @@ home_power_arc(lv_obj_t *scr)
 	cy = SCR_H / 2;
 	s_pwr_comb = ui_comb_create(s_arc_combs, cx, cy, ARC_R, ARC_W,
 	    PWR_ARC_START, PWR_ARC_START + 160, PWR_TICKS, 8);
-	s_lbl_pwr_val = make_readout(scr, "kW", cx + 20, cy + 160);
+	s_lbl_pwr_val = make_readout(scr, "kW", cx + 60, cy + 160);
 }
 
 /*
