@@ -152,7 +152,7 @@ set_text(lv_obj_t *lbl, const char *fmt, float v)
 	char buf[24];
 
 	snprintf(buf, sizeof(buf), fmt, v);
-	lv_label_set_text(lbl, buf);
+	set_label(lbl, buf);
 }
 
 static void

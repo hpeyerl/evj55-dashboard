@@ -195,7 +195,7 @@ ec_label(lv_obj_t *parent, const lv_font_t *font, lv_color_t c, int32_t x,
 	lv_obj_set_style_text_font(l, font, 0);
 	lv_obj_set_style_text_color(l, c, 0);
 	lv_obj_set_pos(l, x, y);
-	lv_label_set_text(l, text);
+	set_label(l, text);
 	return (l);
 }
 
@@ -286,7 +286,7 @@ ec_show(lv_obj_t *l, float v)
 		snprintf(buf, sizeof(buf), "99+");
 	else
 		snprintf(buf, sizeof(buf), "%.1f", v);
-	lv_label_set_text(l, buf);
+	set_label(l, buf);
 }
 
 void
@@ -344,19 +344,19 @@ ui_eco_update(float kmh, float kw, int opmode, bool live, float soc, int nmod,
 	ec_show(ec.lbl_avg, avg);
 	net = ec.used - ec.regen;
 	snprintf(buf, sizeof(buf), "%.1f kWh", net);
-	lv_label_set_text(ec.lbl_kwh, buf);
+	set_label(ec.lbl_kwh, buf);
 	snprintf(buf, sizeof(buf), "%.1f km", ec.dist);
-	lv_label_set_text(ec.lbl_dist, buf);
+	set_label(ec.lbl_dist, buf);
 	lv_bar_set_value(ec.bar,
 	    ec.used > 0.0f ? (int32_t)lroundf(100.0f * ec.regen / ec.used) : 0,
 	    LV_ANIM_OFF);
 	snprintf(buf, sizeof(buf), "REGEN %.1f kWh   %.0f%%", ec.regen,
 	    ec.used > 0.0f ? 100.0f * ec.regen / ec.used : 0.0f);
-	lv_label_set_text(ec.lbl_regen, buf);
+	set_label(ec.lbl_regen, buf);
 	if (isnan(avg) || isinf(avg) || nmod <= 0)
 		snprintf(buf, sizeof(buf), "RANGE --");
 	else
 		snprintf(buf, sizeof(buf), "RANGE %.0f km at trip avg",
 		    soc / 100.0f * nmod * PACK_KWH_PER_MODULE * avg);
-	lv_label_set_text(ec.lbl_range, buf);
+	set_label(ec.lbl_range, buf);
 }

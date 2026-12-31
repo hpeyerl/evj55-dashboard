@@ -41,6 +41,7 @@ typedef struct {
 	lv_obj_t *needle;
 	lv_obj_t *lbl_val;
 } Meter;
+void set_label(lv_obj_t *l, const char *txt);
 lv_obj_t *make_label(lv_obj_t *parent, const char *txt, lv_color_t col,
     const lv_font_t *font);
 lv_obj_t *make_readout(lv_obj_t *parent, const char *hdr, lv_coord_t cx,

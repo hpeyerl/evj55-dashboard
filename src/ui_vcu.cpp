@@ -75,12 +75,12 @@ prv_regen_btn_refresh(void)
 	if (s_regen_btn == NULL)
 		return;
 	if (s_regen_pending || s_regen_live_mag < 0) {
-		lv_label_set_text(s_regen_btn_lbl,
+		set_label(s_regen_btn_lbl,
 		    s_regen_pending ? "REGEN ..." : "REGEN ?");
 		fg = CLR_TEXT_MID;
 		bg = CLR_PANEL;
 	} else if (s_regen_live_mag == 0) {
-		lv_label_set_text(s_regen_btn_lbl, "REGEN OFF");
+		set_label(s_regen_btn_lbl, "REGEN OFF");
 		fg = CLR_BG;
 		bg = CLR_AMBER;
 	} else {
@@ -107,7 +107,7 @@ prv_regen_btn_cb(lv_event_t *e)
 		return;
 	target = (s_regen_live_mag == 0) ? s_regen_on_mag : 0;
 	if (!dashboard_vcu_set_param(REGEN_PARAM_ID, -(float)target)) {
-		lv_label_set_text(s_regen_btn_lbl, "NO VCU");
+		set_label(s_regen_btn_lbl, "NO VCU");
 		lv_obj_set_style_text_color(s_regen_btn_lbl, CLR_AMBER, 0);
 		return;
 	}
@@ -193,8 +193,7 @@ dashboard_ui_set_regen_current(float pct)
 		return;
 	lv_slider_set_value(s_regen_slider, mag, LV_ANIM_OFF);
 	if (s_regen_live_mag == 0) {
-		lv_label_set_text(s_regen_lbl,
-		    "REGEN OFF  (release slider to set)");
+		set_label(s_regen_lbl, "REGEN OFF  (release slider to set)");
 		lv_obj_set_style_text_color(s_regen_lbl, CLR_AMBER, 0);
 		return;
 	}
@@ -232,12 +231,12 @@ prv_vcu_grid(lv_obj_t *scr)
 		lv_obj_set_style_pad_all(card, 10, 0);
 		lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
 		nm = lv_label_create(card);
-		lv_label_set_text(nm, st_name[i]);
+		set_label(nm, st_name[i]);
 		lv_obj_set_style_text_color(nm, CLR_TEXT_MID, 0);
 		lv_obj_set_style_text_font(nm, &lv_font_montserrat_18, 0);
 		lv_obj_align(nm, LV_ALIGN_TOP_LEFT, 0, 0);
 		s_st_val[i] = lv_label_create(card);
-		lv_label_set_text(s_st_val[i], "--");
+		set_label(s_st_val[i], "--");
 		lv_obj_set_style_text_color(s_st_val[i], CLR_TEXT_BRIGHT, 0);
 		lv_obj_set_style_text_font(s_st_val[i], &lv_font_montserrat_40,
 		    0);
@@ -271,8 +270,7 @@ prv_vcu_regen_strip(lv_obj_t *scr)
 	start = s_regen_have_current ? s_regen_current_mag : REGEN_MAG_DEFAULT;
 	s_regen_lbl = lv_label_create(rc);
 	if (s_regen_live_mag == 0)
-		lv_label_set_text(s_regen_lbl,
-		    "REGEN OFF  (release slider to set)");
+		set_label(s_regen_lbl, "REGEN OFF  (release slider to set)");
 	else if (s_regen_have_current)
 		lv_label_set_text_fmt(s_regen_lbl, "REGEN LIMIT  -%d%%", start);
 	else
@@ -333,7 +331,7 @@ set_val(int i, const char *fmt, double v)
 	char b[24];
 
 	snprintf(b, sizeof(b), fmt, v);
-	lv_label_set_text(s_st_val[i], b);
+	set_label(s_st_val[i], b);
 }
 
 void
@@ -353,7 +351,7 @@ ui_vcu_update(const DashData *d)
 	set_val(ST_PACKV, "%.0f V", d->pack_volts);
 	set_val(ST_PACKA, "%.0f A", d->pack_amps);
 	if (d->range_dist < 0.0f)
-		lv_label_set_text(s_st_val[ST_RANGE], "--");
+		set_label(s_st_val[ST_RANGE], "--");
 	else
 		set_val(ST_RANGE, "%.0f " UNITS_DIST_LABEL,
 		    DIST_TO_DISPLAY(d->range_dist));
@@ -367,8 +365,8 @@ ui_vcu_update(const DashData *d)
 		last_off = off;
 	}
 	if (off) {
-		lv_label_set_text(s_st_val[ST_MOTOR], "--");
-		lv_label_set_text(s_st_val[ST_INV], "--");
+		set_label(s_st_val[ST_MOTOR], "--");
+		set_label(s_st_val[ST_INV], "--");
 	} else {
 		set_val(ST_MOTOR, "%.0f C", d->motor_temp_c);
 		set_val(ST_INV, "%.0f C", d->inverter_temp_c);
@@ -376,7 +374,7 @@ ui_vcu_update(const DashData *d)
 	set_val(ST_BATT, "%.0f C", d->batt_temp_c);
 	set_val(ST_SHUNT, "%.0f C", d->aux_temp_c);
 	set_val(ST_AUX, "%.1f V", d->aux_volts);
-	lv_label_set_text(s_st_val[ST_GEAR], d->gear < 4 ? gnm[d->gear] : "-");
+	set_label(s_st_val[ST_GEAR], d->gear < 4 ? gnm[d->gear] : "-");
 	set_val(ST_ODO, "%.0f " UNITS_DIST_LABEL,
 	    DIST_TO_DISPLAY(d->odo_total_miles));
 	set_val(ST_TRIP, "%.1f " UNITS_DIST_LABEL,

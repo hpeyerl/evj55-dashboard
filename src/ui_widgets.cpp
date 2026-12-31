@@ -8,6 +8,8 @@
 #include "dashboard_ui_priv.h"
 #include "dashboard_layout.h"
 
+#include <string.h>
+
 lv_obj_t *
 make_label(lv_obj_t *parent, const char *txt, lv_color_t col,
     const lv_font_t *font)
@@ -25,6 +27,19 @@ make_label(lv_obj_t *parent, const char *txt, lv_color_t col,
  * SoC / kW readout: small heading over a large value, both centered on cx.
  * Returns the value label.
  */
+/*
+ * lv_label_set_text, skipped when the text is unchanged: LVGL reallocates,
+ * re-measures and redraws the label on every set, even with the same text.
+ */
+void
+set_label(lv_obj_t *l, const char *txt)
+{
+
+	if (strcmp(lv_label_get_text(l), txt) == 0)
+		return;
+	lv_label_set_text(l, txt);
+}
+
 lv_obj_t *
 make_readout(lv_obj_t *parent, const char *hdr, lv_coord_t cx, lv_coord_t y)
 {

@@ -441,14 +441,14 @@ meter_temp(Meter *m, float v, float vmin, float vmax, float warn, float crit,
 	if (stale) {
 		if (!lv_color_eq(CLR_TEXT_DIM, *last)) {
 			update_needle(m, 0.0f);
-			lv_label_set_text(m->lbl_val, "--");
+			set_label(m->lbl_val, "--");
 			set_color(m->lbl_val, CLR_TEXT_DIM, last);
 		}
 		return;
 	}
 	update_needle(m, (v - vmin) / (vmax - vmin));
 	snprintf(b, sizeof(b), "%.0f C", v);
-	lv_label_set_text(m->lbl_val, b);
+	set_label(m->lbl_val, b);
 	set_color(m->lbl_val,
 	    v >= crit	  ? CLR_RED :
 		v >= warn ? CLR_AMBER :
@@ -475,7 +475,7 @@ home_gauges_update(const DashData *d)
 	/* pack V, 290-450 V */
 	update_needle(&s_pv_meter, (d->pack_volts - 290.0f) / 160.0f);
 	snprintf(buf, sizeof(buf), "%.0f V", d->pack_volts);
-	lv_label_set_text(s_pv_meter.lbl_val, buf);
+	set_label(s_pv_meter.lbl_val, buf);
 	c = d->pack_volts < 300.0f  ? CLR_RED :
 	    d->pack_volts < 341.0f  ? CLR_ORANGE :
 	    d->pack_volts <= 430.0f ? CLR_GREEN :
@@ -485,14 +485,14 @@ home_gauges_update(const DashData *d)
 	/* pack A, -500..+500 A, zero in the middle */
 	update_needle(&s_pa_meter, (d->pack_amps + 500.0f) / 1000.0f);
 	snprintf(buf, sizeof(buf), "%.0f A", d->pack_amps);
-	lv_label_set_text(s_pa_meter.lbl_val, buf);
+	set_label(s_pa_meter.lbl_val, buf);
 	set_color(s_pa_meter.lbl_val, d->pack_amps < 0 ? CLR_GREEN : CLR_ORANGE,
 	    &lc_pa);
 
 	/* 12 V, 10-16 V */
 	update_needle(&s_aux_meter, (d->aux_volts - 10.0f) / 6.0f);
 	snprintf(buf, sizeof(buf), "%.1f V", d->aux_volts);
-	lv_label_set_text(s_aux_meter.lbl_val, buf);
+	set_label(s_aux_meter.lbl_val, buf);
 	c = d->aux_volts < 11.8f  ? CLR_RED :
 	    d->aux_volts < 12.4f  ? CLR_ORANGE :
 	    d->aux_volts <= 14.8f ? CLR_GREEN :
@@ -511,7 +511,7 @@ home_gauges_update(const DashData *d)
 		snprintf(buf, sizeof(buf), "--");
 		c = CLR_TEXT_DIM;
 	}
-	lv_label_set_text(s_dcdc_meter.lbl_val, buf);
+	set_label(s_dcdc_meter.lbl_val, buf);
 	set_color(s_dcdc_meter.lbl_val, c, &lc_dc);
 }
 
@@ -536,14 +536,14 @@ home_soc_update(const DashData *d)
 	    low ? CLR_RED : lv_color_hex(0xEAF2FF), lit > 0 ? lit - 1 : -1);
 	set_color(s_lbl_soc_pct, low ? CLR_RED : CLR_WHITE, &lc_soc);
 	snprintf(buf, sizeof(buf), "%d%%", (int)d->soc_pct);
-	lv_label_set_text(s_lbl_soc_pct, buf);
+	set_label(s_lbl_soc_pct, buf);
 
 	if (d->range_dist < 0.0f)
 		snprintf(buf, sizeof(buf), "-- %s", UNITS_DIST_LABEL);
 	else
 		snprintf(buf, sizeof(buf), "%.0f %s",
 		    DIST_TO_DISPLAY(d->range_dist), UNITS_DIST_LABEL);
-	lv_label_set_text(s_lbl_range, buf);
+	set_label(s_lbl_range, buf);
 }
 
 static void
@@ -628,7 +628,7 @@ home_badges_update(int hl, int mg)
 	for (k = 0; k < 2; k++) {
 		if (v[k] == last[k])
 			continue;
-		lv_label_set_text(lbl[k],
+		set_label(lbl[k],
 		    (v[k] >= 0 && v[k] < 4) ? s_mode_names[k][v[k]] : "--");
 		last[k] = v[k];
 	}
@@ -649,9 +649,9 @@ home_clock_update(void)
 		return;
 	last_min = tm.tm_min;
 	strftime(buf, sizeof(buf), "%H:%M", &tm);
-	lv_label_set_text(s_lbl_clock, buf);
+	set_label(s_lbl_clock, buf);
 	strftime(buf, sizeof(buf), "%a %d %b", &tm);
-	lv_label_set_text(s_lbl_date, buf);
+	set_label(s_lbl_date, buf);
 }
 
 static void
@@ -677,7 +677,7 @@ home_power_update(const DashData *d)
 	    kw >= 0.0f ? lv_color_hex(0xFFB866) : lv_color_hex(0x5EF0B0),
 	    &lc_pwr);
 	snprintf(buf, sizeof(buf), "%+d", (int)kw);
-	lv_label_set_text(s_lbl_pwr_val, buf);
+	set_label(s_lbl_pwr_val, buf);
 }
 
 static void
@@ -687,10 +687,10 @@ home_odo_update(const DashData *d)
 
 	snprintf(buf, sizeof(buf), "%.1f %s",
 	    DIST_TO_DISPLAY(d->odo_total_miles), UNITS_DIST_LABEL);
-	lv_label_set_text(s_lbl_odo_val, buf);
+	set_label(s_lbl_odo_val, buf);
 	snprintf(buf, sizeof(buf), "%.1f %s", DIST_TO_DISPLAY(d->trip_miles),
 	    UNITS_DIST_LABEL);
-	lv_label_set_text(s_lbl_trip_odo_val, buf);
+	set_label(s_lbl_trip_odo_val, buf);
 }
 
 /* Bus icon color by its last frame: green < 2 s, amber < 10 s, else red. */
@@ -750,20 +750,20 @@ home_cruise_update(const DashData *d)
 
 	cs = d->cruise_state;
 	if (cs == CRUISE_CC_NONE || cs == CRUISE_CC_CANCEL) {
-		lv_label_set_text(s_lbl_cruise_st, "");
-		lv_label_set_text(s_lbl_cruise, "");
+		set_label(s_lbl_cruise_st, "");
+		set_label(s_lbl_cruise, "");
 	} else if (cs & (CRUISE_CC_SET | CRUISE_CC_RESUME)) {
-		lv_label_set_text(s_lbl_cruise_st,
+		set_label(s_lbl_cruise_st,
 		    (cs & CRUISE_CC_SET) ? "SET" : "RES");
 		lv_obj_set_style_text_color(s_lbl_cruise_st,
 		    (cs & CRUISE_CC_SET) ? CLR_CYAN : CLR_AMBER, 0);
 		snprintf(buf, sizeof(buf), "%.0f",
 		    KPH_TO_DISPLAY(d->cruise_kph));
-		lv_label_set_text(s_lbl_cruise, buf);
+		set_label(s_lbl_cruise, buf);
 	} else if (cs & CRUISE_CC_ON) {
-		lv_label_set_text(s_lbl_cruise_st, "CC");
+		set_label(s_lbl_cruise_st, "CC");
 		lv_obj_set_style_text_color(s_lbl_cruise_st, CLR_TEXT_MID, 0);
-		lv_label_set_text(s_lbl_cruise, "");
+		set_label(s_lbl_cruise, "");
 	}
 }
 
@@ -777,7 +777,7 @@ ui_home_update(const DashData *d)
 	home_soc_update(d);
 	home_perf_update(d);
 	snprintf(buf, sizeof(buf), "%d", (int)SPEED_TO_DISPLAY(d->speed));
-	lv_label_set_text(s_lbl_speed, buf);
+	set_label(s_lbl_speed, buf);
 	home_gear_update(d);
 	home_badges_update(d->hl_mode, d->mg_mode);
 	home_clock_update();
