@@ -20,6 +20,8 @@ void http_api_start(int port);
 extern volatile float http_sim_soc;
 extern volatile float http_sim_kw;
 extern volatile int http_sim_opmode; // -1 = auto (Run)
+// SIM charge: 0 off, 1 charging, 2 plugged / no pilot, 3 pilot / no AC
+extern volatile int http_sim_charge;
 
 #ifdef __cplusplus
 }

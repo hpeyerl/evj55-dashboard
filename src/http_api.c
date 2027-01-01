@@ -40,6 +40,7 @@
 volatile float http_sim_soc = NAN;
 volatile float http_sim_kw = NAN;
 volatile int http_sim_opmode = -1;
+volatile int http_sim_charge;
 
 /* Write all of buf; false on a short write. */
 static bool
@@ -123,6 +124,8 @@ parse_screen_q(const char *path, dash_screen_t *out)
 		*out = DASH_SCREEN_VCU;
 	else if (!strncasecmp(q, "bms", 3))
 		*out = DASH_SCREEN_BMS;
+	else if (!strncasecmp(q, "charge", 6))
+		*out = DASH_SCREEN_CHARGE;
 	else
 		return (false);
 	return (true);
@@ -135,7 +138,7 @@ handle_nav(int fd, const char *path)
 
 	if (!parse_screen_q(path, &scr)) {
 		send_resp(fd, "400 Bad Request", "application/json",
-		    "{\"ok\":false,\"err\":\"screen=home|settings|status|vcu|bms\"}");
+		    "{\"ok\":false,\"err\":\"screen=home|settings|status|vcu|bms|charge\"}");
 		return;
 	}
 	dashboard_ui_set_screen(scr);
@@ -179,10 +182,13 @@ handle_sim(int fd, const char *path)
 	if ((q = strstr(path, "opmode=")) != NULL)
 		http_sim_opmode =
 		    strncasecmp(q + 7, "auto", 4) ? atoi(q + 7) : -1;
+	if ((q = strstr(path, "charge=")) != NULL)
+		http_sim_charge = atoi(q + 7);
 	sim_fmt(soc, sizeof(soc), http_sim_soc);
 	sim_fmt(kw, sizeof(kw), http_sim_kw);
-	snprintf(body, sizeof(body), "{\"soc\":%s,\"kw\":%s,\"opmode\":%d}",
-	    soc, kw, http_sim_opmode);
+	snprintf(body, sizeof(body),
+	    "{\"soc\":%s,\"kw\":%s,\"opmode\":%d,\"charge\":%d}", soc, kw,
+	    http_sim_opmode, http_sim_charge);
 	send_resp(fd, "200 OK", "application/json", body);
 }
 

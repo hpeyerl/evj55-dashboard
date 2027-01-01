@@ -198,6 +198,21 @@ parse_can_frame(uint32_t id, const uint8_t *data, uint32_t now_ms)
 		g_dash.last_ms_0x532 = now_ms;
 		break;
 
+	case CAN_ID_CHASSIS: // chassis_ecu status
+		g_dash.cp_state = data[3];
+		g_dash.pp_state = data[4];
+		g_dash.evse_amps = data[5];
+		g_dash.chassis_flags = data[6];
+		g_dash.last_ms_0x530 = now_ms;
+		break;
+
+	case CAN_ID_ELCON_CHG: // Dilong OBC (Elcon), big-endian
+		g_dash.chg_volts = ((data[0] << 8) | data[1]) / 10.0f;
+		g_dash.chg_amps = ((data[2] << 8) | data[3]) / 10.0f;
+		g_dash.chg_status = data[4];
+		g_dash.last_ms_chg = now_ms;
+		break;
+
 	case CAN_ID_DCDC: // Dilong DC-DC, big-endian
 		g_dash.dcdc_volts = ((data[0] << 8) | data[1]) / 10.0f;
 		g_dash.dcdc_amps = ((data[2] << 8) | data[3]) / 10.0f;

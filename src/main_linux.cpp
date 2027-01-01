@@ -53,6 +53,7 @@
 #define REGEN_PARAM 61	    /* regenmax (slider + REGEN button) */
 #define GEAR_PARAM 27	    /* Gear: 0 LOW 1 HIGH 2 AUTO 3 HI-LO */
 #define MOTACTIVE_PARAM 129 /* MotActive: 0 MG1+2 1 MG1 2 MG2 3 BLEND */
+#define VOLTSPNT_PARAM 40   /* Voltspnt: AC charge voltage target */
 #define VCU_RESYNC_MS 5000
 
 struct vcu_watch {
@@ -67,6 +68,7 @@ static struct vcu_watch s_watch[] = {
     {REGEN_PARAM, false, false, 0, 0},
     {GEAR_PARAM, false, false, 0, 0},
     {MOTACTIVE_PARAM, false, false, 0, 0},
+    {VOLTSPNT_PARAM, false, false, 0, 0},
 };
 #define N_WATCH ((int)(sizeof(s_watch) / sizeof(s_watch[0])))
 
@@ -242,6 +244,8 @@ sdo_reply(const struct can_frame *fr)
 		g_dash.hl_mode = (int8_t)(raw / 32);
 	else if (pid == MOTACTIVE_PARAM)
 		g_dash.mg_mode = (int8_t)(raw / 32);
+	else if (pid == VOLTSPNT_PARAM)
+		g_dash.chg_voltspnt = raw / 32.0f;
 }
 
 /* One frame from either bus: parser, SDO read-back, bus load. */

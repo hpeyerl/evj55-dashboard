@@ -14,6 +14,7 @@ typedef enum {
 	DASH_SCREEN_SETTINGS = 1,
 	DASH_SCREEN_VCU = 2, // live VCU values grid (formerly "STATUS")
 	DASH_SCREEN_BMS = 3,
+	DASH_SCREEN_CHARGE = 4, // shown on its own while plugged in
 } dash_screen_t;
 
 // Create all LVGL widgets. Call once after lv_init() and display setup.

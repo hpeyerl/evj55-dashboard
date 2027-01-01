@@ -65,6 +65,11 @@ lv_obj_t *ui_vcu_screen(void);	       // builds the screen on first use
 void ui_vcu_update(const DashData *d); // no-op until the screen is built
 void ui_regen_button_create(lv_obj_t *screen);
 
+// Charging screen (ui_charge.cpp)
+lv_obj_t *ui_charge_screen(void); // builds the screen on first use
+void ui_charge_update(const DashData *d);
+bool ui_charge_wanted(const DashData *d); // plugged in, not driving
+
 // Home screen SoC / power arcs (ui_comb.cpp). Ticks 0..n-1 run a0 -> a1
 // (deg CW); lit ticks [lo, hi) ramp c0 -> c1 by distance from tick ramp0
 // over ramp_len ticks; needle = tick index, -1 hides it.

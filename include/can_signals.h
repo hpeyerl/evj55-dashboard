@@ -54,10 +54,12 @@
 // chassis_ecu IMU, 25 Hz (evj55/firmware/chassis_ecu/SPEC.md): ax@0/16 ay@16/16
 // mg (s, +fwd / +left), yaw@32/16 0.1 deg/s (s, +left), flags@48/8, counter@56/8
 #define CAN_ID_IMU 0x532
-#define CAN_ID_DCDC 0x1801D08F // Dilong DC-DC status (29-bit), truck CAN2
-#define IMU_FLAG_OK 0x01       // IMU data good
-#define IMU_FLAG_CAL 0x02      // level calibration valid
-#define IMU_FLAG_CALRUN 0x04   // calibration running (~2 s)
+#define CAN_ID_CHASSIS 0x530	    // chassis_ecu status: pawl, J1772 PP / CP
+#define CAN_ID_ELCON_CHG 0x18FF50E5 // Dilong OBC status (Elcon, 29-bit)
+#define CAN_ID_DCDC 0x1801D08F	    // Dilong DC-DC status (29-bit), truck CAN2
+#define IMU_FLAG_OK 0x01	    // IMU data good
+#define IMU_FLAG_CAL 0x02	    // level calibration valid
+#define IMU_FLAG_CALRUN 0x04	    // calibration running (~2 s)
 
 // -------------------------------------------------------------
 //  Signal layout within each frame

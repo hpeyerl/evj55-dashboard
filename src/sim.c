@@ -6,7 +6,8 @@
  *
  * A repeating drive: stopped, a full-throttle launch past 100 km/h, a
  * slalom, a hard stop. Speed, power and the IMU G values follow it; SoC
- * and the temperatures sweep. GET /api/sim can pin SoC and power.
+ * and the temperatures sweep. GET /api/sim can pin SoC and power, or
+ * plug in: charge=1 charging, 2 plugged with no pilot, 3 pilot but no AC.
  */
 #include <math.h>
 #include <stdlib.h>
@@ -33,6 +34,51 @@ noise(float amp)
 {
 
 	return (amp * ((float)rand() / RAND_MAX * 2.0f - 1.0f));
+}
+
+static float chg_soc = -1.0f; /* the charge session's SoC */
+
+/*
+ * Parked and plugged in, overriding the drive: a 6 kW AC charge that
+ * tapers and ends at Voltspnt (395 V), or the two "no power" cases.
+ */
+static void
+sim_charge(uint32_t now, float dt)
+{
+	const float target = 395.0f;
+	float pack_v, amps;
+	int mode;
+
+	mode = http_sim_charge;
+	phase = PH_STOP;
+	phase_t0 = now;
+	v = 0.0f;
+	if (chg_soc < 0.0f)
+		chg_soc = g_dash.soc_pct;
+	pack_v = 330.0f + 0.7f * chg_soc;
+	amps = 0.0f;
+	if (mode == 1 && pack_v < target)
+		amps = fminf(16.0f, (target - pack_v) * 2.0f + 0.6f);
+	chg_soc = fminf(100.0f,
+	    chg_soc + amps * pack_v * dt / 3600.0f / 42200.0f * 100.0f * 20.0f);
+
+	g_dash.speed = 0.0f;
+	g_dash.vcu_rpm = 0;
+	g_dash.soc_pct = chg_soc;
+	g_dash.pack_volts = g_dash.vcu_udc = pack_v;
+	g_dash.pack_amps = -amps;
+	g_dash.power_kw = -amps * pack_v / 1000.0f;
+	g_dash.vcu_opmode = (mode == 1 && amps > 0.0f) || mode == 3 ? 4 : 0;
+	g_dash.pp_state = 1;
+	g_dash.cp_state = mode == 2 ? 1 : 3;
+	g_dash.chassis_flags = mode == 2 ? 0 : 0x02;
+	g_dash.evse_amps = 32;
+	g_dash.last_ms_0x530 = now;
+	g_dash.chg_volts = pack_v;
+	g_dash.chg_amps = amps;
+	g_dash.chg_status = mode == 3 ? 0x04 : 0;
+	g_dash.last_ms_chg = now;
+	g_dash.chg_voltspnt = target;
 }
 
 void
@@ -112,9 +158,10 @@ sim_step(uint32_t now)
 	g_dash.last_ms_dcdc = now;
 	g_dash.last_ms_0x511 = g_dash.last_ms_0x125 = g_dash.last_ms_0x514 =
 	    now;
-	g_dash.last_ms_0x355 = g_dash.last_ms_0x373 = g_dash.last_ms_0x356 = now;
+	g_dash.last_ms_0x355 = g_dash.last_ms_0x373 = g_dash.last_ms_0x356 =
+	    now;
 	g_dash.last_ms_0x312 = now;
-	g_dash.last_ms_any = now;	/* "CAN is alive" for the readout dimming */
+	g_dash.last_ms_any = now; /* "CAN is alive" for the readout dimming */
 	/* Run (temps not greyed) unless /api/sim pins it, e.g. 0 to end a trip */
 	g_dash.vcu_opmode = http_sim_opmode >= 0 ? (uint8_t)http_sim_opmode : 1;
 	g_dash.last_ms_0x510 = now; /* the trip recorder keys on 0x510 */
@@ -141,4 +188,8 @@ sim_step(uint32_t now)
 	g_dash.imu_yaw_dps = v > 0.5f ? ay * G / v * 57.3f : 0.0f;
 	g_dash.imu_flags = IMU_FLAG_OK | IMU_FLAG_CAL;
 	g_dash.last_ms_0x532 = now;
+	if (http_sim_charge > 0)
+		sim_charge(now, dt);
+	else
+		chg_soc = -1.0f;
 }

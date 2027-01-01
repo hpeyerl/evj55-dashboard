@@ -44,6 +44,7 @@ add_executable(dashboard
   ${REPO}/src/dashboard_ui.cpp
   ${REPO}/src/ui_home.cpp
   ${REPO}/src/ui_vcu.cpp
+  ${REPO}/src/ui_charge.cpp
   ${REPO}/src/ui_widgets.cpp
   ${REPO}/src/ui_bms.cpp
   ${REPO}/src/ui_comb.cpp

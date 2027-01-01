@@ -146,10 +146,29 @@ dashboard_ui_create(lv_display_t *disp)
 	ui_home_create(s_scr_home);
 }
 
+/*
+ * Plugging in (not driving) brings up the charging screen from home;
+ * unplugging returns to home. Other screens are left alone.
+ */
+static void
+prv_charge_auto(const DashData *d)
+{
+	static bool was;
+	bool want;
+
+	want = ui_charge_wanted(d);
+	if (want && !was && s_cur_screen == DASH_SCREEN_HOME)
+		dashboard_ui_set_screen(DASH_SCREEN_CHARGE);
+	else if (!want && was && s_cur_screen == DASH_SCREEN_CHARGE)
+		dashboard_ui_set_screen(DASH_SCREEN_HOME);
+	was = want;
+}
+
 void
 dashboard_ui_update(const DashData *d)
 {
 
+	prv_charge_auto(d);
 	if (s_screen_change_req) {
 		s_screen_change_req = false;
 		switch (s_pending_screen) {
@@ -161,6 +180,9 @@ dashboard_ui_update(const DashData *d)
 			break;
 		case DASH_SCREEN_VCU:
 			lv_screen_load(ui_vcu_screen());
+			break;
+		case DASH_SCREEN_CHARGE:
+			lv_screen_load(ui_charge_screen());
 			break;
 #ifdef BMS_SCREEN
 		case DASH_SCREEN_BMS:
@@ -174,7 +196,8 @@ dashboard_ui_update(const DashData *d)
 	}
 
 	ui_home_update(d);
-	ui_vcu_update(d); /* no-op until that screen is built */
+	ui_vcu_update(d);    /* no-op until that screen is built */
+	ui_charge_update(d); /* session kWh counts even when not shown */
 #ifdef BMS_SCREEN
 	ui_bms_update(); /* likewise */
 #endif

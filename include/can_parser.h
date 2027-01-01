@@ -97,6 +97,21 @@ typedef struct {
 	float dcdc_temp_c; // coolant
 	uint32_t last_ms_dcdc;
 
+	// chassis_ecu 0x530: J1772 (B3 CP 0 none 1 A 2 B 3 C 4 D 5 error;
+	// B4 PP 0 open 1 plug 2 latch pressed 3 error; B5 station A; B6 flags)
+	uint8_t cp_state;
+	uint8_t pp_state;
+	uint8_t evse_amps;
+	uint8_t chassis_flags; // b0 S2 open, b1 PWM present, b2 0x358 seen
+	uint32_t last_ms_0x530;
+
+	// Dilong OBC status (Elcon 0x18FF50E5): output, status byte B4
+	float chg_volts;
+	float chg_amps;
+	uint8_t chg_status;
+	uint32_t last_ms_chg;
+	float chg_voltspnt; // Zombie Voltspnt (40), SDO read-back; <= 0 unknown
+
 	// Zombieverter confirmed direction: 1=Forward 0=Neutral -1=Reverse
 	// Populated when Zombieverter dir CAN mapping is configured.
 	// TODO: add oic mapping for Zombieverter dir signal.
