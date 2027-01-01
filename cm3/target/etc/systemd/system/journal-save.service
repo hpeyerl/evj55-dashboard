@@ -1,0 +1,9 @@
+[Unit]
+Description=Append the journal to the SD card (/mnt/sd/logs)
+After=mnt-sd.mount
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/journal-save.sh
+Nice=10
+IOSchedulingClass=idle

@@ -133,6 +133,22 @@
         - { path: /usr/local/sbin/rtc-from-ntp.sh,           mode: "0755" }
         - { path: /etc/systemd/system/rtc-from-ntp.service,  mode: "0644" }
 
+    # ---- journal to the SD card, brcmfmac options (also baked) ----
+    - name: install journal-save and the brcmfmac options
+      become: yes
+      ansible.builtin.copy:
+        remote_src: yes
+        src: "{{ target }}{{ item.path }}"
+        dest: "{{ item.path }}"
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: /usr/local/sbin/journal-save.sh,           mode: "0755" }
+        - { path: /etc/systemd/system/journal-save.service,  mode: "0644" }
+        - { path: /etc/systemd/system/journal-save.timer,    mode: "0644" }
+        - { path: /etc/modprobe.d/brcmfmac.conf,             mode: "0644" }
+
     # ---- systemd state (the "non-file" steps the target/ overlay can't carry) ----
     - name: daemon-reload
       become: yes
@@ -186,6 +202,12 @@
         enabled: yes
       loop:
         - rtc-from-ntp.service
+
+    - name: enable the journal-save timer
+      become: yes
+      ansible.builtin.systemd:
+        name: journal-save.timer
+        enabled: yes
 
     - name: install + enable the truck Wi-Fi network (starts on the reboot)
       become: yes

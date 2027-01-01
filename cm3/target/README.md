@@ -24,6 +24,8 @@ rsync -a --rsync-path="sudo rsync" cm3/target/ ev-dashboard.local:/
 | `etc/NetworkManager/dnsmasq-shared.d/truck-ecus.conf` | fixed addresses for the ECUs |
 | `usr/local/sbin/wifi-watchdog.sh` | reconnect wifi if wlan0 is down; reload brcmfmac if it vanished |
 | `etc/systemd/system/wifi-watchdog.{service,timer}` | run the watchdog 30 s after boot, then every 60 s |
+| `etc/modprobe.d/brcmfmac.conf` | `roamoff=1`: no firmware roaming (it moved wlan0 off 2.4 GHz behind NM) |
+| `usr/local/sbin/journal-save.sh`, `etc/systemd/system/journal-save.{service,timer}` | every 5 min, append the journal (in RAM) to `/mnt/sd/logs`, one file per boot, 512 MB cap |
 | `usr/local/sbin/rtc-from-ntp.sh`, `etc/systemd/system/rtc-from-ntp.service` | once NTP syncs, write the time to the RTC (once per boot) |
 | `lib/systemd/system-sleep/brcmfmac-str` | STR: rmmod/modprobe wifi (SDIO resume bug) |
 | `lib/systemd/system-sleep/panel-backlight-str` | STR: backlight off asleep, relight on resume |
@@ -80,5 +82,7 @@ root in place and boots normally (recoverable over ssh) instead of panicking.
   eMMC mounted `ro`. The live lower is at `/mnt/ro`, the RAM layer at `/mnt/rw`.
 * **Persist a change** (survives reboot): `sudo ro-rw` → edit under `/mnt/ro/…` →
   `sudo ro-ro` → `sudo reboot`.
+* `ro-ro` fails with "mount point is busy" while a replaced file is still open,
+  e.g. the script of a running service: restart that service, then `ro-ro`.
 * **Escape hatch:** add `overlayroot=off` to the kernel cmdline to boot a plain
   read-write root for maintenance.

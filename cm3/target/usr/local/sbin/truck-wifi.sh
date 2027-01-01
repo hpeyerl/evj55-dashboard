@@ -6,7 +6,9 @@
 # One radio means one channel: the shop connection is held to 2.4 GHz and the
 # access point follows its channel. The shop is only looked for while parked,
 # so the truck's network is left alone while driving. The loop also rebuilds
-# everything after a sleep or a driver reload, which remove ap0.
+# everything after a sleep or a driver reload, which remove ap0, and reloads
+# the driver after FAIL_MAX failed joins in a row (the radio can get stuck
+# refusing to associate until it is reset).
 #
 # Shop settings are changed in memory only and restored on stop.
 
@@ -19,6 +21,7 @@ AP=ap0
 AP_CON=truck-wifi
 TICK=${TICK:-5}
 WAIT=30
+FAIL_MAX=3
 
 # Defaults; override in $CONF.
 SHOP_PROFILE=DebtRidge
@@ -135,14 +138,14 @@ ap_up() {
 }
 
 reload_driver() {
-	echo "$STA is missing, reloading the driver"
 	modprobe -r brcmfmac
 	sleep 1
 	modprobe brcmfmac
 }
 
 run() {
-	local ap_freq drive=0 freqs missing=0 next_ap=0 next_shop=0 sta_freq
+	local ap_freq drive=0 fails=0 freqs missing=0 next_ap=0 next_shop=0
+	local sta_freq
 
 	if [ ! -s "$PASS_FILE" ]; then
 		echo "no password in $PASS_FILE"
@@ -156,6 +159,7 @@ run() {
 		if [ ! -e "/sys/class/net/$STA" ]; then
 			missing=$((missing + 1))
 			if [ "$missing" -ge 6 ]; then
+				echo "$STA is missing, reloading the driver"
 				reload_driver
 				missing=0
 			fi
@@ -194,7 +198,21 @@ run() {
 					ap_down
 					ap_freq=
 				fi
-				shop_up || next_shop=$((SECONDS + 300))
+				if shop_up; then
+					fails=0
+				else
+					fails=$((fails + 1))
+					next_shop=$((SECONDS + 300))
+				fi
+				if [ "$fails" -ge "$FAIL_MAX" ]; then
+					echo "shop Wi-Fi: $fails failed joins," \
+					    "reloading the driver"
+					ap_down
+					reload_driver
+					fails=0
+					next_shop=0
+					continue
+				fi
 			fi
 			sta_freq=
 			is_up "$STA" && sta_freq=$(freq_of "$STA")
