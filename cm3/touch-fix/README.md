@@ -184,3 +184,9 @@ polled input2, no INT). App: LVGL coordinate fix, one line pair after `lv_indev_
 `lv_evdev_set_swap_axes(touch, true); lv_evdev_set_calibration(touch, 0, 0, 720, 1920);`
 (aligned on the first try, no mirror needed). Binary + source persisted to eMMC
 (/mnt/ro, backups `*.pretouch.*`). The whole GT911-on-CM3 saga is closed.
+
+## 2027-01-01 - Y was mirrored
+Taps on the nav buttons landed ~400 px above them: the 270 rotation maps native x
+to Y = 719 - x, so native x must be flipped. Calibration is now
+`lv_evdev_set_calibration(touch, 720, 0, 0, 1920)`; X was already right. Nav
+verified on the panel.

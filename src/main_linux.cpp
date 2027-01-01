@@ -364,7 +364,8 @@ touch_open(lv_display_t *disp, const char *touch_dev)
 	}
 	lv_indev_set_display(touch, disp);
 	lv_evdev_set_swap_axes(touch, true);
-	lv_evdev_set_calibration(touch, 0, 0, 720, 1920);
+	/* min_x > max_x flips native x, which the 270 rotation maps to Y */
+	lv_evdev_set_calibration(touch, 720, 0, 0, 1920);
 	printf("touch: %s\n", touch_dev);
 }
 
